@@ -613,6 +613,19 @@ As of `eslint-plugin-tailwindcss` 4.x, that group table lives in NormWind's own 
 ## 📜 Changelog
 
 <details>
+<summary><strong>v4.1.2</strong>: 2026-12-16 · Holistic audit fixes (NW-01 through NW-07)</summary>
+
+<br/>
+
+**TL;DR**
+
+- **Action mode uses the canonical snapshot**: fixed path mismatch (`dist/tailwindcss-index.css` vs `node_modules/tailwindcss/index.css`) so Action runs no longer bypass the 12,438-entry snapshot.
+- **Safer CSS merging and `--fixall` convergence**: fixed `winningDeclarations` selector/at-rule parsing (with cross-variant `--tw-leading` protection) and leading-`!` arbitrary token convergence.
+- **Faster runs and hardening**: reduced redundant `engine-collapse` startup work, tightened SARIF path confinement, and validated empty `--baseline=`/`--theme-css=` flags.
+
+</details>
+
+<details>
 <summary><strong>v4.1.1</strong>: 2026-11-11 · Tailwind 4.3.5, one wrong rewrite fixed, named breakpoints</summary>
 
 <br/>
