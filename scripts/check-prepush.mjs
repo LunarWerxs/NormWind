@@ -519,6 +519,112 @@ addCheck("--theme-css judges canonicalization and refuses non-v4 Tailwind", asyn
     }
 });
 
+addCheck("NW-02: leading-! arbitrary tokens converge on audit -> --fix -> re-audit with disk cache", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "normwind-leading-bang-"));
+    try {
+        await fs.mkdir(path.join(dir, "node_modules"), { recursive: true });
+        const filePath = path.join(dir, "Bang.vue");
+        await fs.writeFile(
+            filePath,
+            `<template>\n  <div class="!rounded-[24px] !p-[16px]">Bang</div>\n</template>\n`,
+            "utf8",
+        );
+
+        const audit = await run(NODE_BIN, [NORMWIND_BIN, "Bang.vue", "--json"], { cwd: dir });
+        assert(audit.exitCode === 1, `expected audit exit 1 for !rounded-[24px] !p-[16px], got ${audit.exitCode}\n${audit.stderr}`);
+        const auditPayload = parseCliJson(audit.stdout);
+        assert(auditPayload.findingCount >= 2, `expected findings for both !rounded-[24px] and !p-[16px]: ${audit.stdout}`);
+
+        const fix = await run(NODE_BIN, [NORMWIND_BIN, "Bang.vue", "--fix", "--json"], { cwd: dir });
+        assert(fix.exitCode === 0, `expected --fix exit 0, got ${fix.exitCode}\n${fix.stdout}\n${fix.stderr}`);
+
+        const reaudit = await run(NODE_BIN, [NORMWIND_BIN, "Bang.vue", "--json"], { cwd: dir });
+        assert(reaudit.exitCode === 0, `re-audit after --fix should exit 0, got ${reaudit.exitCode}\n${reaudit.stdout}\n${reaudit.stderr}`);
+        const reauditPayload = parseCliJson(reaudit.stdout);
+        assert(reauditPayload.findingCount === 0, `expected 0 findings on re-audit, got ${reaudit.stdout}`);
+    } finally {
+        await rmrf(dir);
+    }
+});
+
+addCheck("NW-06: empty --baseline= and --theme-css= exit 2", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "normwind-empty-flag-"));
+    try {
+        await fs.writeFile(path.join(dir, "A.vue"), `<template><div class="p-4"></div></template>\n`, "utf8");
+        for (const flag of ["--baseline=", "--theme-css="]) {
+            const result = await run(NODE_BIN, [NORMWIND_BIN, "A.vue", flag], { cwd: dir });
+            assert(
+                result.exitCode === 2,
+                `${flag} must exit 2 rather than silently ignoring empty path, got ${result.exitCode}\n${result.stdout}\n${result.stderr}`,
+            );
+        }
+    } finally {
+        await rmrf(dir);
+    }
+});
+
+addCheck("NW-03: cross-variant --tw-leading protection blocks md:text-lg/hover:text-lg without memo leak", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "normwind-tw-leading-"));
+    try {
+        await fs.mkdir(path.join(dir, "node_modules"), { recursive: true });
+
+        const guardedPath = path.join(dir, "Guarded.tsx");
+        await fs.writeFile(
+            guardedPath,
+            [
+                `export const A = () => <div className="text-sm leading-6 md:text-lg" />;`,
+                `export const B = () => <div className="text-sm leading-6 hover:text-lg" />;`,
+                "",
+            ].join("\n"),
+            "utf8",
+        );
+        const guardedAudit = await run(NODE_BIN, [NORMWIND_BIN, "Guarded.tsx", "--json"], { cwd: dir });
+        assert(
+            guardedAudit.exitCode === 0,
+            `cross-variant text-sm leading-6 md:text-lg / hover:text-lg must produce 0 findings, got ${guardedAudit.exitCode}\n${guardedAudit.stdout}\n${guardedAudit.stderr}`,
+        );
+        assert(parseCliJson(guardedAudit.stdout).findingCount === 0, `expected 0 findings: ${guardedAudit.stdout}`);
+
+        const mixedPath = path.join(dir, "Mixed.tsx");
+        await fs.writeFile(
+            mixedPath,
+            `export const Mixed = () => (\n  <>\n    <div className="text-sm leading-6" />\n    <div className="text-sm leading-6 md:text-lg" />\n  </>\n);\n`,
+            "utf8",
+        );
+        const mixedAudit = await run(NODE_BIN, [NORMWIND_BIN, "Mixed.tsx", "--json"], { cwd: dir });
+        assert(mixedAudit.exitCode === 1, `expected 1 finding on standalone element, got ${mixedAudit.exitCode}\n${mixedAudit.stdout}`);
+        const mixedPayload = parseCliJson(mixedAudit.stdout);
+        assert(mixedPayload.findingCount === 1, `expected only 1 finding (no memo leak onto md:text-lg), got ${mixedAudit.stdout}`);
+
+        const mixedFix = await run(NODE_BIN, [NORMWIND_BIN, "Mixed.tsx", "--fixall", "--json"], { cwd: dir });
+        assert(mixedFix.exitCode === 0, `expected --fixall exit 0 on Mixed.tsx, got ${mixedFix.exitCode}\n${mixedFix.stderr}`);
+        const fixedMixed = await fs.readFile(mixedPath, "utf8");
+        assert(fixedMixed.includes(`className="text-sm/6"`), `first element should collapse to text-sm/6: ${fixedMixed}`);
+        assert(fixedMixed.includes(`className="text-sm leading-6 md:text-lg"`), `second element must not collapse: ${fixedMixed}`);
+
+        const allowedPath = path.join(dir, "Allowed.tsx");
+        await fs.writeFile(
+            allowedPath,
+            [
+                `export const P = () => <div className="text-sm leading-6 md:p-4" />;`,
+                `export const C = () => <div className="text-sm leading-6 text-gray-500" />;`,
+                "",
+            ].join("\n"),
+            "utf8",
+        );
+        const allowedFix = await run(NODE_BIN, [NORMWIND_BIN, "Allowed.tsx", "--fixall", "--json"], { cwd: dir });
+        assert(allowedFix.exitCode === 0, `expected --fixall exit 0 on Allowed.tsx, got ${allowedFix.exitCode}\n${allowedFix.stderr}`);
+        const fixedAllowed = await fs.readFile(allowedPath, "utf8");
+        assert(fixedAllowed.includes(`className="text-sm/6 md:p-4"`), `md:p-4 should allow text-sm/6 collapse: ${fixedAllowed}`);
+        assert(fixedAllowed.includes(`className="text-sm/6 text-gray-500"`), `text-gray-500 should allow text-sm/6 collapse: ${fixedAllowed}`);
+
+        const allowedReaudit = await run(NODE_BIN, [NORMWIND_BIN, "Allowed.tsx", "--json"], { cwd: dir });
+        assert(allowedReaudit.exitCode === 0, `re-audit on Allowed.tsx should exit 0, got ${allowedReaudit.exitCode}\n${allowedReaudit.stdout}`);
+    } finally {
+        await rmrf(dir);
+    }
+});
+
 addCheck("dry-run writes nothing", async () => {
     const dir = path.join(os.tmpdir(), `normwind-dry-run-${Date.now()}`);
     await fs.mkdir(dir, { recursive: true });

@@ -52,6 +52,7 @@ import {
     getKnownCanonicalClass,
     isLikelyFixUtility,
     isLikelyTailwindUtility,
+    normalizeImportantToken,
     parseClassToken,
 } from "../lib/tokens.mjs";
 import { NORMWINDS_VERSION } from "../lib/workspace.mjs";
@@ -94,15 +95,17 @@ function collectSnippetArbitraryRaws(snippets, suggestNamedThemeVars, uniqueArbi
             if (!isArbitrary && !isThemeVar) {
                 continue;
             }
+            const normalized = normalizeImportantToken(raw);
             raws.push({
                 raw,
+                normalized,
                 snippetOffset: match.index,
             });
             if (isArbitrary) {
-                uniqueArbitraryRaws.add(raw);
+                uniqueArbitraryRaws.add(normalized);
             }
             if (isThemeVar) {
-                uniqueThemeVarRaws.add(raw);
+                uniqueThemeVarRaws.add(normalized);
             }
         }
         perSnippetArbitraryRaws[i] = raws;
@@ -200,12 +203,15 @@ async function scanFileForStaticShorthand(filePath, idx, state) {
 // chain into named-theme-var resolution). Split out of
 // processFileContextForStaticFindings's per-snippet loop.
 function emitArbitraryTokenFindings(snippet, arbitraryRaws, lineStarts, { canonicalizeCandidate, themeVarLookup, relativePath, localFound }) {
-    for (const { raw, snippetOffset } of arbitraryRaws) {
-        let suggestion = null;
+    const emittedOffsets = new Set();
 
-        if (canonicalizeCandidate && raw.includes("[")) {
-            const tailwindCanonical = canonicalizeCandidate(raw);
-            if (tailwindCanonical && tailwindCanonical !== raw) {
+    for (const { raw, normalized, snippetOffset } of arbitraryRaws) {
+        let suggestion = null;
+        const input = normalized ?? raw;
+
+        if (canonicalizeCandidate && input.includes("[")) {
+            const tailwindCanonical = canonicalizeCandidate(input);
+            if (tailwindCanonical && tailwindCanonical !== input) {
                 suggestion = tailwindCanonical;
             }
         }
@@ -215,7 +221,7 @@ function emitArbitraryTokenFindings(snippet, arbitraryRaws, lineStarts, { canoni
         // still get a chance to collapse the var ref to the named utility
         // (`border-x/40`). Operate on the post-canonical string so the final
         // emitted suggestion is the most specific one we can prove safe.
-        const themeInput = suggestion ?? raw;
+        const themeInput = suggestion ?? input;
         if (themeVarLookup && tokenLooksLikeNamedThemeVarCandidate(themeInput)) {
             const themeReplacement = themeVarLookup(themeInput);
             if (themeReplacement && themeReplacement !== themeInput) {
@@ -224,7 +230,9 @@ function emitArbitraryTokenFindings(snippet, arbitraryRaws, lineStarts, { canoni
         }
 
         if (suggestion) {
-            const { line, column } = indexToLineCol(lineStarts, snippet.index + snippetOffset);
+            const offset = snippet.index + snippetOffset;
+            emittedOffsets.add(offset);
+            const { line, column } = indexToLineCol(lineStarts, offset);
             maybePushFinding(localFound, {
                 filePath: relativePath,
                 line,
@@ -233,13 +241,15 @@ function emitArbitraryTokenFindings(snippet, arbitraryRaws, lineStarts, { canoni
             });
         }
     }
+
+    return emittedOffsets;
 }
 
 // Emit findings for one snippet's known-canonical/important-shorthand
 // tokens, and return the parsed Tailwind-utility tokens for the grouped
 // shorthand pass. Split out of processFileContextForStaticFindings's
 // per-snippet loop.
-function emitKnownCanonicalFindings(snippet, lineStarts, { relativePath, localFound }) {
+function emitKnownCanonicalFindings(snippet, lineStarts, { relativePath, localFound, emittedArbitraryOffsets }) {
     const tokenRegex = /\S+/g;
     let tokenMatch;
     const parsedTokens = [];
@@ -252,13 +262,17 @@ function emitKnownCanonicalFindings(snippet, lineStarts, { relativePath, localFo
 
         // Each token keeps its own position so a multi-token finding can sit
         // on the tokens it names (lib/shorthand.mjs locateSources).
-        const { line, column } = indexToLineCol(lineStarts, snippet.index + tokenMatch.index);
+        const offset = snippet.index + tokenMatch.index;
+        const { line, column } = indexToLineCol(lineStarts, offset);
         parsedTokens.push({ ...token, line, column });
 
         // v3 optimization: avoid the Tailwind canonicalizer for general
         // non-arbitrary tokens, but still report explicit known aliases.
         const knownCanonical = getKnownCanonicalClass(token.raw);
         if (knownCanonical || (token.importantPrefix && !token.importantSuffix)) {
+            if (!knownCanonical && emittedArbitraryOffsets?.has(offset)) {
+                continue;
+            }
             const canonical = knownCanonical ?? formatClass(token.variants, true, token.utility);
             maybePushFinding(localFound, {
                 filePath: relativePath,
@@ -308,11 +322,14 @@ function emitGroupedShorthandFindings(snippet, parsedTokens, lineStarts, { relat
 // Run all three static-finding passes over one snippet. Split out of
 // processFileContextForStaticFindings's per-snippet loop.
 function processStaticSnippet(snippet, arbitraryRaws, lineStarts, deps) {
-    if (arbitraryRaws && arbitraryRaws.length > 0) {
-        emitArbitraryTokenFindings(snippet, arbitraryRaws, lineStarts, deps);
-    }
+    const emittedArbitraryOffsets = arbitraryRaws && arbitraryRaws.length > 0
+        ? emitArbitraryTokenFindings(snippet, arbitraryRaws, lineStarts, deps)
+        : null;
 
-    const parsedTokens = emitKnownCanonicalFindings(snippet, lineStarts, deps);
+    const parsedTokens = emitKnownCanonicalFindings(snippet, lineStarts, {
+        ...deps,
+        emittedArbitraryOffsets,
+    });
 
     if (parsedTokens.length > 1) {
         emitGroupedShorthandFindings(snippet, parsedTokens, lineStarts, deps);
@@ -433,19 +450,50 @@ async function collectStaticShorthandFindings(filePaths, { suggestNamedThemeVars
     // sweep replayed against a now-complete memo. A class list with no
     // conflicting sibling never reaches that path, so the warm-cache run still
     // never touches the design system.
-    const runDetectionSweep = (mergeSafety) => runWithConcurrency(
-        fileContexts,
-        FILE_SCAN_CONCURRENCY,
-        (ctx) => processFileContextForStaticFindings(ctx, suggestNamedThemeVars, mergeSafety),
-    );
+    const perFileFindings = new Array(fileContexts.length).fill(null).map(() => []);
+    let indicesToScan = [];
+    for (let i = 0; i < fileContexts.length; i += 1) {
+        if (fileContexts[i] !== null) {
+            indicesToScan.push(i);
+        }
+    }
 
-    let perFileFindings = [];
-    for (let round = 0; round < MAX_MERGE_SAFETY_ROUNDS; round += 1) {
+    const createFileMergeProbe = (sharedProbe, onPending) => {
+        const fileProbe = (before, after, externalClasses) => {
+            const verdict = sharedProbe(before, after, externalClasses);
+            if (verdict === undefined) {
+                onPending();
+            }
+            return verdict;
+        };
+        fileProbe.pending = sharedProbe.pending;
+        fileProbe.pendingCollapses = sharedProbe.pendingCollapses;
+        fileProbe.pendingCollapseKeys = sharedProbe.pendingCollapseKeys;
+        fileProbe.onPendingCollapse = onPending;
+        return fileProbe;
+    };
+
+    for (let round = 0; round < MAX_MERGE_SAFETY_ROUNDS && indicesToScan.length > 0; round += 1) {
         const probe = createMergeSafetyProbe();
-        perFileFindings = await runDetectionSweep(probe);
+        const dirtyIndices = new Set();
+        await runWithConcurrency(
+            indicesToScan,
+            FILE_SCAN_CONCURRENCY,
+            async (idx) => {
+                const fileProbe = createFileMergeProbe(probe, () => {
+                    dirtyIndices.add(idx);
+                });
+                perFileFindings[idx] = await processFileContextForStaticFindings(
+                    fileContexts[idx],
+                    suggestNamedThemeVars,
+                    fileProbe,
+                );
+            },
+        );
         if (!(await resolvePendingMergeChecks(probe.pending, probe.pendingCollapses))) {
             break;
         }
+        indicesToScan = [...dirtyIndices];
     }
 
     const findings = perFileFindings.flat().sort(
@@ -522,7 +570,15 @@ function isMaintenanceMode({ checkCanonical, extractCanonical, cleanupCanonicalF
 
 // Each find*Error helper below returns the usage error to print, or null when
 // its checks pass. They run in main()'s original validation order.
-function findFlagInputError({ unknownFlags, missingValueFlags, unexpectedValueFlags, invalidReporter, suggestNamedThemeVars, themeCssPath }) {
+function findFlagInputError({
+    unknownFlags,
+    missingValueFlags,
+    unexpectedValueFlags,
+    invalidReporter,
+    suggestNamedThemeVars,
+    baselinePath,
+    themeCssPath,
+}) {
     if (unknownFlags.length > 0) {
         return `normwinds: unknown flag(s): ${unknownFlags.join(", ")}\n`
             + "Run `normwinds --help` for the list of supported flags.";
@@ -535,6 +591,12 @@ function findFlagInputError({ unknownFlags, missingValueFlags, unexpectedValueFl
     }
     if (invalidReporter !== null) {
         return `normwinds: unknown --reporter "${invalidReporter}". Supported: text, json, sarif.`;
+    }
+    if (baselinePath !== null && !baselinePath.trim()) {
+        return "normwinds: --baseline requires a file path (e.g. --baseline .normwind-baseline.json).";
+    }
+    if (themeCssPath !== null && !themeCssPath.trim()) {
+        return "normwinds: --theme-css requires a file path (e.g. --theme-css src/assets/main.css).";
     }
     if (suggestNamedThemeVars && !themeCssPath) {
         return "normwinds: --suggest-named-theme-vars requires --theme-css <path-to-project-tailwind.css>.";

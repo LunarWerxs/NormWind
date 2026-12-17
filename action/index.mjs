@@ -119,10 +119,9 @@ async function resolveThemeCss(themeCss, context) {
 
 // The SARIF target is written by the Action, not the scanner, so it is
 // validated the same way every other checkout-relative path is: no absolute
-// paths, no traversal, and the resolved parent must stay inside the workspace.
-// realpath cannot be used because the file does not exist yet, so the PARENT
-// directory is resolved instead.
-function resolveSarifTarget(sarifFile, { workspace, workingDirectory }) {
+// paths, no traversal, and the deepest existing parent directory is resolved
+// through realpath so a symlink cannot escape the workspace.
+export async function resolveSarifTarget(sarifFile, { workspace, workingDirectory }) {
     if (!sarifFile) {
         return "";
     }
@@ -135,11 +134,46 @@ function resolveSarifTarget(sarifFile, { workspace, workingDirectory }) {
     ) {
         throw new Error(`Input "sarif-file" must stay inside the working directory: ${sarifFile}`);
     }
+    const realWorkspace = await fs.realpath(workspace).catch(() => path.resolve(workspace));
     const candidate = path.resolve(workingDirectory, sarifFile);
-    if (!isInside(workspace, candidate)) {
+    const candidateStat = await fs.lstat(candidate).catch(() => null);
+    if (candidateStat?.isSymbolicLink()) {
+        throw new Error(`Input "sarif-file" must not be a symbolic link: ${sarifFile}`);
+    }
+    if (candidateStat?.isDirectory()) {
+        throw new Error(`Input "sarif-file" is a directory: ${sarifFile}`);
+    }
+
+    let current = path.dirname(candidate);
+    const missingParts = [];
+    let realAncestor = null;
+    while (true) {
+        try {
+            realAncestor = await fs.realpath(current);
+            break;
+        } catch (error) {
+            if (error?.code !== "ENOENT") {
+                throw error;
+            }
+            const parent = path.dirname(current);
+            if (parent === current) {
+                throw new Error(`Input "sarif-file" parent does not exist: ${sarifFile}`);
+            }
+            missingParts.unshift(path.basename(current));
+            current = parent;
+        }
+    }
+
+    if (!isInside(realWorkspace, realAncestor)) {
         throw new Error(`Input "sarif-file" must stay inside GITHUB_WORKSPACE: ${sarifFile}`);
     }
-    return candidate;
+    const ancestorStat = await fs.stat(realAncestor);
+    if (!ancestorStat.isDirectory()) {
+        throw new Error(`Input "sarif-file" parent is not a directory: ${sarifFile}`);
+    }
+
+    const resolvedParent = missingParts.length > 0 ? path.join(realAncestor, ...missingParts) : realAncestor;
+    return path.join(resolvedParent, path.basename(candidate));
 }
 
 // One SARIF builder for the CLI and the Action (lib/sarif.mjs). Code scanning
@@ -433,7 +467,7 @@ export async function runAction() {
             workspace,
             workingDirectory,
         });
-        const sarifFile = resolveSarifTarget(core.getInput("sarif-file").trim(), {
+        const sarifFile = await resolveSarifTarget(core.getInput("sarif-file").trim(), {
             workspace,
             workingDirectory,
         });

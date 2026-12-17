@@ -11,6 +11,11 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { winningDeclarations } from "../../lib/css.mjs";
+import {
+    createMergeSafetyProbe,
+    mergeIsRenderSafe,
+    resolvePendingMergeChecks,
+} from "../../lib/merge-safety.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -27,9 +32,9 @@ before(async () => {
     );
 });
 
-function rendersIdentically(beforeClasses, afterClasses) {
-    const a = winningDeclarations(designSystem, beforeClasses);
-    const b = winningDeclarations(designSystem, afterClasses);
+function rendersIdentically(beforeClasses, afterClasses, externalClasses = []) {
+    const a = winningDeclarations(designSystem, beforeClasses, externalClasses);
+    const b = winningDeclarations(designSystem, afterClasses, externalClasses);
     if (!a || !b || a.size !== b.size) {
         return false;
     }
@@ -47,6 +52,13 @@ const EQUIVALENCE_CASES = [
     ["four sides collapse to the axes", ["border-8", "border-t-4", "border-r-4", "border-b-4", "border-l-4"], ["border-8", "border-y-4", "border-x-4"], true],
     ["a border color does not block a width merge", ["border-red-500", "border-t-4", "border-r-4", "border-b-4", "border-l-4"], ["border-red-500", "border-4"], true],
     ["truncate is exactly its three parts", ["overflow-hidden", "text-ellipsis", "whitespace-nowrap"], ["truncate"], true],
+    // NW-03: variant-prefixed selectors and @property declarations must not break equivalence.
+    ["hover:border-red-500 hover:border-t/r/b/l-4 collapses to hover:border-4", ["hover:border-red-500", "hover:border-t-4", "hover:border-r-4", "hover:border-b-4", "hover:border-l-4"], ["hover:border-red-500", "hover:border-4"], true],
+    ["hover:truncate is exactly its three hover parts", ["hover:overflow-hidden", "hover:text-ellipsis", "hover:whitespace-nowrap"], ["hover:truncate"], true],
+    ["text-sm leading-6 text-gray-500 collapses to text-sm/6 text-gray-500", ["text-sm", "leading-6", "text-gray-500"], ["text-sm/6", "text-gray-500"], true],
+    ["text-sm leading-6 md:p-4 still allows text-sm/6 collapse", ["text-sm", "leading-6"], ["text-sm/6"], true, ["md:p-4"]],
+    ["text-sm leading-6 md:text-lg blocks text-sm/6 collapse via var(--tw-leading)", ["text-sm", "leading-6"], ["text-sm/6"], false, ["md:text-lg"]],
+    ["text-sm leading-6 hover:text-lg blocks text-sm/6 collapse via var(--tw-leading)", ["text-sm", "leading-6"], ["text-sm/6"], false, ["hover:text-lg"]],
     // The regressions that motivated the guard. Each of these WAS applied by
     // --fix and each silently changed the rendered box.
     ["a wider border-all must block the four-sides merge", ["border-8", "border-t-4", "border-r-4", "border-b-4", "border-l-4"], ["border-8", "border-4"], false],
@@ -55,8 +67,26 @@ const EQUIVALENCE_CASES = [
     ["a shadowed duplicate width must block the merge", ["w-4", "w-6", "h-6"], ["w-4", "size-6"], false],
 ];
 
-for (const [label, beforeClasses, afterClasses, expected] of EQUIVALENCE_CASES) {
+for (const [label, beforeClasses, afterClasses, expected, externalClasses = []] of EQUIVALENCE_CASES) {
     test(`css equivalence: ${label}`, () => {
-        assert.strictEqual(rendersIdentically(beforeClasses, afterClasses), expected);
+        assert.strictEqual(rendersIdentically(beforeClasses, afterClasses, externalClasses), expected);
     });
 }
+
+test("NW-03: mergeIsRenderSafe refuses text-sm leading-6 -> text-sm/6 when externalClassList includes md:text-lg or hover:text-lg", async () => {
+    const probe = createMergeSafetyProbe();
+    const group = ["text-sm", "leading-6"];
+    const sources = ["text-sm", "leading-6"];
+
+    // Warm the probe with all three external contexts.
+    probe(group, ["text-sm/6"], ["md:text-lg"]);
+    probe(group, ["text-sm/6"], ["hover:text-lg"]);
+    probe(group, ["text-sm/6"], ["md:p-4"]);
+    probe(group, ["text-sm/6"], []);
+    await resolvePendingMergeChecks(probe.pending);
+
+    assert.strictEqual(mergeIsRenderSafe(group, sources, "text-sm/6", true, probe, ["md:text-lg"]), false);
+    assert.strictEqual(mergeIsRenderSafe(group, sources, "text-sm/6", true, probe, ["hover:text-lg"]), false);
+    assert.strictEqual(mergeIsRenderSafe(group, sources, "text-sm/6", true, probe, ["md:p-4"]), true);
+    assert.strictEqual(mergeIsRenderSafe(group, sources, "text-sm/6", true, probe, []), true);
+});

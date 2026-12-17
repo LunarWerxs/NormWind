@@ -146,3 +146,25 @@ test("engine collapse ignores an unknown class the engine drops", () => {
     const { merges } = computeCollapseMerges(stub, ["card", "px-4", "py-4"]);
     assert.deepStrictEqual(merges, [{ target: "p-4", sources: ["px-4", "py-4"] }]);
 });
+
+test("NW-03: text-sm leading-6 text-gray-500 collapses text-sm + leading-6 to text-sm/6", () => {
+    const { merges } = computeCollapseMerges(designSystem, ["text-sm", "leading-6", "text-gray-500"]);
+    assert.deepStrictEqual(merges, [{ target: "text-sm/6", sources: ["text-sm", "leading-6"] }]);
+});
+
+test("NW-04: cssOf memoizes candidatesToCss per designSystem across repeated collapse calls", () => {
+    let calls = 0;
+    const countedSystem = {
+        canonicalizeCandidates: (list, opts) => designSystem.canonicalizeCandidates(list, opts),
+        candidatesToCss: (list) => {
+            calls += 1;
+            return designSystem.candidatesToCss(list);
+        },
+    };
+    computeCollapseMerges(countedSystem, ["px-4", "py-4"]);
+    const afterFirst = calls;
+    assert.ok(afterFirst > 0, "expected initial candidatesToCss lookups");
+
+    computeCollapseMerges(countedSystem, ["px-4", "py-4"]);
+    assert.strictEqual(calls, afterFirst, "expected repeated utilities to hit WeakMap cssOf cache");
+});

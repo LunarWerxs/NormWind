@@ -609,6 +609,75 @@ addCheck("scanner refuses paths that escape the Action workspace", async () => {
     }
 });
 
+addCheck("NW-01: loadCanonicalSnapshot() succeeds under Action scannerEnvironment", async () => {
+    const rawTempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "normwind-action-snapshot-"));
+    const tempRoot = await realWorkspace(rawTempRoot);
+    const workspace = path.join(tempRoot, "workspace");
+    try {
+        await fs.mkdir(workspace, { recursive: true });
+        const cacheUrl = new URL("../lib/canonical-cache.mjs", import.meta.url).href;
+        const probe = await run(
+            process.execPath,
+            [
+                "--input-type=module",
+                "-e",
+                `import { loadCanonicalSnapshot, CANONICAL_MEMO } from ${JSON.stringify(cacheUrl)}; const loaded = await loadCanonicalSnapshot(); console.log(JSON.stringify({ loaded, size: CANONICAL_MEMO.size }));`,
+            ],
+            {
+                cwd: workspace,
+                env: scannerEnvironment(workspace),
+            },
+        );
+        assert(probe.exitCode === 0, `snapshot probe failed\n${probe.stdout}\n${probe.stderr}`);
+        const parsed = JSON.parse(probe.stdout.trim());
+        assert(parsed.loaded === true, `expected loadCanonicalSnapshot() === true in Action mode, got ${probe.stdout}`);
+        assert(parsed.size > 1000, `expected >1000 snapshot entries in CANONICAL_MEMO, got ${parsed.size}`);
+    } finally {
+        await fs.rm(tempRoot, { recursive: true, force: true });
+    }
+});
+
+addCheck("NW-05: sarif-file rejects symlinked/junction directory escaping workspace", async () => {
+    const rawTempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "normwind-sarif-symlink-"));
+    const tempRoot = await realWorkspace(rawTempRoot);
+    const workspace = path.join(tempRoot, "workspace");
+    const outside = path.join(tempRoot, "outside");
+    const runnerTemp = path.join(tempRoot, "runner-temp");
+    const outputFile = path.join(tempRoot, "github-output.txt");
+    const summaryFile = path.join(tempRoot, "github-summary.md");
+    try {
+        await fs.mkdir(path.join(workspace, "src"), { recursive: true });
+        await fs.mkdir(outside, { recursive: true });
+        await fs.mkdir(runnerTemp, { recursive: true });
+        await fs.writeFile(path.join(workspace, "src", "Clean.vue"), CLEAN_SOURCE, "utf8");
+        await fs.writeFile(outputFile, "", "utf8");
+        await fs.writeFile(summaryFile, "", "utf8");
+
+        const linkPath = path.join(workspace, "linked-reports");
+        const linked = await trySymlink(outside, linkPath, process.platform === "win32" ? "junction" : "dir");
+        if (!linked) {
+            return;
+        }
+        const result = await run(process.execPath, [ACTION_ENTRY], {
+            cwd: workspace,
+            env: {
+                GITHUB_ACTION_PATH: REPO_ROOT,
+                GITHUB_OUTPUT: outputFile,
+                GITHUB_STEP_SUMMARY: summaryFile,
+                GITHUB_WORKSPACE: workspace,
+                RUNNER_TEMP: runnerTemp,
+                "INPUT_SARIF-FILE": "linked-reports/escape.sarif",
+            },
+        });
+        assert(result.exitCode === 1, `symlinked sarif-file escape must fail Action, got ${result.exitCode}\n${result.stdout}`);
+        assert(result.stdout.includes("must stay inside GITHUB_WORKSPACE"), result.stdout);
+        const outsideExists = await fs.stat(path.join(outside, "escape.sarif")).then(() => true, () => false);
+        assert(!outsideExists, "Action wrote SARIF outside workspace through symlink/junction");
+    } finally {
+        await fs.rm(tempRoot, { recursive: true, force: true });
+    }
+});
+
 addCheck("Action mode ignores a checkout-supplied ignore file", async () => {
     // .normwindignore is checkout-controlled. Honoring it inside the Action
     // would let a pull request silence the audit on exactly the files it
