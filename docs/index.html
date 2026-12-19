@@ -6,6 +6,10 @@
 <title>NormWind: Tailwind shorthand audit and safe autofix</title>
 <meta name="description" content="A zero-config CLI and GitHub Action that finds bloated Tailwind classes and rewrites them into their short, canonical form using Tailwind's own engine.">
 <link rel="icon" href="assets/icon-64.png" type="image/png">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta name="author" content="LunarWerx">
+<link rel="sitemap" type="application/xml" href="/sitemap.xml">
+<link rel="alternate" type="text/markdown" href="https://normwind.lunarwerx.com/index.md">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NormWind">
 <link rel="canonical" href="https://normwind.lunarwerx.com/">
@@ -13,11 +17,14 @@
 <meta property="og:title" content="NormWind: Normalize Tailwinds">
 <meta property="og:description" content="Audit and safely autofix bloated Tailwind utility classes. Zero config, Tailwind v4, CLI and GitHub Action. MIT-licensed.">
 <meta property="og:image" content="https://normwind.lunarwerx.com/assets/og-image.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="NormWind: Normalize Tailwinds">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="NormWind: Normalize Tailwinds">
 <meta name="twitter:description" content="Audit and safely autofix bloated Tailwind utility classes. Zero config, Tailwind v4, CLI and GitHub Action. MIT-licensed.">
 <meta name="twitter:image" content="https://normwind.lunarwerx.com/assets/og-image.png">
+<meta name="twitter:image:alt" content="NormWind: Normalize Tailwinds">
 <style>
 
   /* ---------- Reset & base ---------- */
@@ -357,6 +364,17 @@
   .faq-item>summary:hover{color:var(--cyan)}
   .faq-item>summary:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px;border-radius:10px}
   .faq-a{padding:0 16px 15px;margin:0;color:var(--muted);line-height:1.6;max-width:72ch}
+  .studio-note{margin:28px 0 0;padding:18px 22px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--cyan);border-radius:14px;color:var(--muted);font-size:.96rem;line-height:1.55;max-width:72ch}
+  .studio-note cite{display:block;margin-top:8px;font-style:normal;font-size:.84rem;color:var(--faint)}
+  .cmp-wrap{margin-top:26px;background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow-x:auto}
+  .cmp-table{width:100%;border-collapse:collapse;font-size:.92rem;min-width:620px;text-align:left}
+  .cmp-table th,.cmp-table td{padding:13px 16px;border-bottom:1px solid var(--border);vertical-align:top}
+  .cmp-table thead th{font-family:var(--font-mono);font-size:.76rem;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);background:var(--surface-2)}
+  .cmp-table tbody tr:last-child th,.cmp-table tbody tr:last-child td{border-bottom:0}
+  .cmp-table tbody th{font-weight:700;color:var(--ink)}
+  .cmp-table tbody td{color:var(--muted)}
+  .cmp-table tbody tr:first-child{background:rgba(5,176,220,0.06)}
+  .cmp-table tbody tr:first-child th{color:var(--cyan)}
 </style>
 <style>
 /* Back to the parent studio: a bare arrow at the top left of the page.
@@ -438,13 +456,19 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
       "@graph": [
         {
           "@type": "SoftwareApplication",
-          "sameAs": ["https://github.com/LunarWerxs/NormWind", "https://www.npmjs.com/package/@lunawerx/normwind"],
+          "sameAs": [
+            "https://github.com/LunarWerxs/NormWind",
+            "https://www.npmjs.com/package/@lunawerx/normwind",
+            "https://github.com/LunarWerxs",
+            "https://lunarwerx.com/"
+          ],
           "@id": "https://normwind.lunarwerx.com/#app",
           "name": "NormWind",
           "description": "A zero-config CLI and GitHub Action that finds bloated Tailwind utility classes and rewrites them into their short, canonical form. Every rewrite comes from Tailwind's own engine, never a stylistic guess.",
           "applicationCategory": "DeveloperApplication",
           "operatingSystem": "Windows, macOS, Linux",
           "softwareVersion": "4.1.2",
+          "dateModified": "2026-12-19",
           "url": "https://normwind.lunarwerx.com/",
           "downloadUrl": "https://www.npmjs.com/package/@lunawerx/normwind",
           "softwareHelp": "https://github.com/LunarWerxs/NormWind",
@@ -462,7 +486,8 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
           "offers": {
             "@type": "Offer",
             "price": "0",
-            "priceCurrency": "USD"
+            "priceCurrency": "USD",
+            "availability": "https://schema.org/InStock"
           },
           "author": {
             "@id": "https://lunarwerx.com/#org"
@@ -486,6 +511,7 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
           "@type": "WebSite",
           "@id": "https://normwind.lunarwerx.com/#site",
           "name": "NormWind",
+          "dateModified": "2026-12-19",
           "url": "https://normwind.lunarwerx.com/",
           "publisher": {
             "@id": "https://lunarwerx.com/#org"
@@ -711,6 +737,9 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" stroke="currentColor" stroke-width="1.6"/></svg>
           <p><b>On Tailwind 4.0</b>, which predates the canonicalization API, it still fixes shorthand groups and leaves arbitrary values alone.</p>
         </div>
+        <article aria-label="LunarWerx studio note">
+          <blockquote class="studio-note">"Every rewrite in NormWind comes directly from Tailwind's own canonicalizeCandidates engine and verified shorthand groups, and any merge whose compiled CSS differs is skipped."<cite>- Michael Griswold, LunarWerx</cite></blockquote>
+        </article>
       </div>
 
       <div class="code-window">
@@ -857,6 +886,43 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
           <p>Its <code class="cls">enforces-shorthand</code> rule does the same merge, but needs ESLint and a <code class="cls">cssConfigPath</code>. NormWind is zero-config.</p>
         </div>
       </div>
+
+      <div class="cmp-wrap" tabindex="0" role="region" aria-label="NormWind feature comparison table">
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th scope="col">Tool</th>
+              <th scope="col">Merges shorthand</th>
+              <th scope="col">Canonicalizes arbitrary values</th>
+              <th scope="col">Zero config</th>
+              <th scope="col">First-party GitHub Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">NormWind</th>
+              <td>Yes (<code>px-4 py-4</code> to <code>p-4</code>)</td>
+              <td>Yes (Tailwind <code>canonicalizeCandidates</code>)</td>
+              <td>Yes</td>
+              <td>Yes (<code>LunarWerxs/NormWind@v4</code>)</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>prettier-plugin-tailwindcss</code></th>
+              <td>No (sorts and trims duplicates)</td>
+              <td>No</td>
+              <td>Needs Prettier plugin config</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>eslint-plugin-tailwindcss</code></th>
+              <td>Yes (<code>enforces-shorthand</code>)</td>
+              <td>No</td>
+              <td>No (needs ESLint + <code>cssConfigPath</code>)</td>
+              <td>No</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </section>
 
@@ -947,7 +1013,7 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
       </ul>
     </div>
     <p class="footer-fleet">More from LunarWerx Studios: <a href="https://repoyeti.com">RepoYeti</a>, <a href="https://agenthydra.lunarwerx.com">AgentHydra</a>, <a href="https://sagethumbs.lunarwerx.com">SageThumbs</a>, <a href="https://quickdictate.lunarwerx.com">QuickDictate</a>, and <a href="https://rolodexter.lunarwerx.com">RoloDexter</a>.</p>
-    <p class="footer-meta">Free, open-source software. Not affiliated with Tailwind Labs. Last updated: 2026-08-23.</p>
+    <p class="footer-meta">Free, open-source software. Not affiliated with Tailwind Labs. Last updated: <time datetime="2026-12-19">2026-12-19</time>.</p>
   </div>
 </footer>
 
