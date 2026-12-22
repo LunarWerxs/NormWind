@@ -167,7 +167,7 @@ figcaption,.cap{margin-top:14px;font-size:.875rem;line-height:1.5;color:var(--so
 .night .wrap{padding-top:72px}
 .play{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:56px;margin-top:44px;align-items:start}
 .beat{min-height:300px;padding-left:24px;border-left:3px solid #1F4A68;transition:border-color .25s,opacity .25s}
-.beat:last-child{min-height:0;padding-bottom:20px}
+.beat:last-child{min-height:220px}
 .beat h3 button{font-size:1.75rem;line-height:1.2;letter-spacing:-.018em;font-weight:700;text-align:left}
 .beat p{margin-top:10px;font-size:1.0625rem}
 .beat p code{color:#fff}
@@ -361,16 +361,17 @@ figcaption,.cap{margin-top:14px;font-size:.875rem;line-height:1.5;color:var(--so
 .term pre{height:38vh;min-height:220px;font-size:.8125rem;padding:14px 16px}
 .term header{display:none}.term footer{padding:9px 14px;min-height:52px;gap:10px}
 .beat{min-height:40vh}
-.term .flags{overflow-x:auto;scrollbar-width:none}.flags button{flex:none;font-size:.7813rem;padding:8px}
+.term .flags{overflow-x:auto;scrollbar-width:none}.flags button{flex:none;font-size:.75rem;padding:8px 6px}.term .flags{gap:6px}
 .stream{display:block}
 .stream>.come{display:none}
 .pr{width:calc(100% - 40px);margin-inline:auto}
 .gate{height:150px;width:auto}
 .gate svg{inset:0;width:100%;height:100%;clip-path:inset(0 0 45% 0)}
 .gate svg.across{display:none}.gate svg.down{display:block}
-.gate i{left:14%;right:14%;top:55%;bottom:auto;width:auto;height:9px;margin:-4px 0 0}
+.gate i{left:12%;right:12%;top:55%;bottom:auto;width:auto;height:9px;margin:-4px 0 0}
 .fixed .gate i{transform:scaleX(0)}
-.main{justify-content:center;padding:0}
+.main{justify-content:center;padding:0;width:calc((100% - 40px)*.4);margin-inline:auto;border-radius:0 0 12px 12px}
+.stream .gate{width:calc(100% - 40px);margin-inline:auto}
 }
 @media (max-width:760px){
 .wrap{width:calc(100% - 40px)}
@@ -386,6 +387,7 @@ figcaption,.cap{margin-top:14px;font-size:.875rem;line-height:1.5;color:var(--so
 .river{--l:38px;font-size:.8438rem;margin-top:36px;gap:6px}
 .rib{grid-template-columns:calc(var(--g) + 140px) minmax(0,1fr) calc(var(--g) + 166px)}
 .rib .to{font-size:.8438rem;padding-left:6px}.rib .mean,.rib small{display:none}
+.cmd{font-size:.8125rem}
 .flip{display:flex}.flip button{flex:1}
 .pair{gap:18px;margin-top:30px}
 .huge{margin-top:72px}.huge strong{font-size:27cqw}
@@ -969,7 +971,7 @@ Run with --fix (or --fixall) to apply safe rewrites automatically.</pre>
         <div class="diff"><div><i>3</i><code>);</code></div></div>
         <div class="check"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path id="pr-mark" d="m8.5 8.5 7 7m0-7-7 7" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span aria-live="polite"><b>NormWind / tailwind-audit</b><span id="pr-state">Failed. 2 findings.</span></span><button class="btn" id="push" type="button">Push the fix</button></div>
       </div>
-      <div class="gate" aria-hidden="true"><svg class="across" viewBox="0 0 100 170" preserveAspectRatio="none"><defs><linearGradient id="gt"><stop stop-color="#D3EEF9"/><stop offset="1" stop-color="#0A4C85"/></linearGradient></defs><path fill="url(#gt)" d="M0 0C50 0 50 51 100 51V119C50 119 50 170 0 170Z"/></svg><svg class="down" viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="gd" x2="0" y2="1"><stop stop-color="#D3EEF9"/><stop offset="1" stop-color="#0A4C85"/></linearGradient></defs><path fill="url(#gd)" d="M22 0C22 60 0 40 0 100H100C100 40 78 60 78 0Z"/></svg><i></i></div>
+      <div class="gate" aria-hidden="true"><svg class="across" viewBox="0 0 100 170" preserveAspectRatio="none"><defs><linearGradient id="gt"><stop stop-color="#D3EEF9"/><stop offset="1" stop-color="#0A4C85"/></linearGradient></defs><path fill="url(#gt)" d="M0 0C50 0 50 51 100 51V119C50 119 50 170 0 170Z"/></svg><svg class="down" viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="gd" x2="0" y2="1"><stop stop-color="#D3EEF9"/><stop offset="1" stop-color="#0A4C85"/></linearGradient></defs><path fill="url(#gd)" d="M6 0C6 55 30 45 30 100H70C70 45 94 55 94 0Z"/></svg><i></i></div>
       <div class="main">main</div>
     </div>
     <div class="wrap">
@@ -994,7 +996,7 @@ Run with --fix (or --fixall) to apply safe rewrites automatically.</pre>
     <span class="tok-key">steps</span><span class="tok-punc">:</span>
       <span class="tok-punc">-</span> <span class="tok-key">uses</span><span class="tok-punc">:</span> actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 <span class="tok-com"># v7</span>
       <span class="tok-punc">-</span> <span class="tok-key">uses</span><span class="tok-punc">:</span> LunarWerxs/NormWind@v4</code></pre>
-      </div><p class="cap">On any other CI, <code>npx @lunawerx/normwind</code> does the same.</p></div>
+      </div><p class="cap">On any other CI, <code>npx @lunawerx/normwind</code> fails the job the same way.</p></div>
       </div>
     </div>
   </section>
@@ -1422,10 +1424,13 @@ Run with --fix (or --fixall) to apply safe rewrites automatically.</pre>
   function beat(b) { beats.forEach(function (o) { o.classList.toggle('on', o === b); }); playOut(b.dataset.step); }
   beats.forEach(function (b) { b.querySelector('h3 button').addEventListener('click', function () { beat(b); }); });
   flags.forEach(function (f) { f.addEventListener('click', function () { playOut(f.dataset.flag); }); });
-  if ('IntersectionObserver' in window) {
-    var line = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) beat(e.target); }); }, { rootMargin: matchMedia('(max-width:860px)').matches ? '-72% 0px -27% 0px' : '-50% 0px -49% 0px' });
-    beats.forEach(function (b) { line.observe(b); });
+  var at = beats[0], narrow = matchMedia('(max-width:860px)');
+  function where() {
+    var y = innerHeight * (narrow.matches ? .74 : .5), next = beats[0];
+    beats.forEach(function (b) { if (b.getBoundingClientRect().top < y) next = b; });
+    if (next !== at) beat(at = next);
   }
+  addEventListener('scroll', where, { passive: true });
 
   /* ---- names: which pixel values Tailwind has a word for ---- */
   var NAMES = { 0: 'none', 2: 'xs', 4: 'sm', 6: 'md', 8: 'lg', 12: 'xl', 16: '2xl', 24: '3xl', 32: '4xl' };
