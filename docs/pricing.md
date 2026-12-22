@@ -37,7 +37,7 @@ product: NormWind
 vendor: LunarWerx Studios
 price: 0
 currency: USD
-billing_model: free-forever, open-source
+billing_model: free, open-source
 license: MIT
 byo_api_key_required: false
 byo_api_key_costs: none
