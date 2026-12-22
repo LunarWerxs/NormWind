@@ -25,356 +25,258 @@
 <meta name="twitter:description" content="Audit and safely autofix bloated Tailwind utility classes. Zero config, Tailwind v4, CLI and GitHub Action. MIT-licensed.">
 <meta name="twitter:image" content="https://normwind.lunarwerx.com/assets/og-image.png">
 <meta name="twitter:image:alt" content="NormWind: Normalize Tailwinds">
+<link rel="preload" href="assets/fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#0A0E17">
 <style>
+  @font-face { font-family: "Anybody"; src: url("assets/fonts/anybody.woff2") format("woff2"); font-weight: 800; font-stretch: 50% 150%; font-display: swap; }
+  @font-face { font-family: "JetBrains Mono"; src: url("assets/fonts/jetbrains-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
 
-  /* ---------- Reset & base ---------- */
   *, *::before, *::after { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  @media (prefers-reduced-motion: reduce) {
-    html { scroll-behavior: auto; }
-    *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
-  }
+  html { scroll-behavior: smooth; scroll-padding-top: 88px; -webkit-text-size-adjust: 100%; }
   body { margin: 0; }
   img { max-width: 100%; display: block; }
   a { color: inherit; }
+  button, textarea { font: inherit; color: inherit; }
 
-  :root{
-    /* ---- color tokens ---- */
-    --bg:        #0A0E17;
-    --surface:   #121826;
-    --surface-2: #18202F;
-    --border:    #263043;
-    --ink:       #F2F6FB;
-    --muted:     #93A2BC;
-    --faint:     #64748B;
-    --cyan:      #05B0DC;
-    --cyan-dim:  #0588BD;
-    --deep:      #04609F;
-    --amber:     #E0AC4C;
-
-    /* ---- type tokens ---- */
-    --font-display: -apple-system, "Segoe UI Semibold", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    --font-body: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    --font-mono: ui-monospace, "Cascadia Code", "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
-
-    --container: 1120px;
+  :root {
+    color-scheme: dark;
+    --bg: #0A0E17;
+    --band: #0F1522;
+    --raise: #18202F;
+    --line: #263043;
+    --ink: #F2F6FB;
+    --muted: #A3B1C8;
+    --quiet: #8494AF;
+    --cyan: #05B0DC;
+    --cyan-lift: #2CC4EC;
+    --on-cyan: #04121A;
+    --display: "Anybody", "Arial Black", "Segoe UI Black", "Helvetica Neue", sans-serif;
+    --body: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+    --ease: cubic-bezier(.2, .75, .2, 1);
   }
 
   html, body { background: var(--bg); color: var(--ink); }
+  body { font: 400 17px/1.6 var(--body); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, p, ul, ol, dl, dd, figure, blockquote, pre { margin: 0; padding: 0; }
+  ul, ol { list-style: none; }
+  h1, h2 { font-family: var(--display); font-weight: 800; }
+  h2 { font-size: clamp(2rem, 4.6vw, 3.5rem); line-height: 1.02; letter-spacing: -.015em; font-stretch: 85%; text-wrap: balance; }
+  code { font-family: var(--mono); font-size: max(.92em, 14px); white-space: nowrap; }
+  .cmp-table code, .versus h3 code, .note-line code { white-space: normal; }
+  .container { width: 100%; max-width: 1240px; margin-inline: auto; padding-inline: 24px; }
+  ::selection { background: var(--cyan); color: var(--on-cyan); }
+  :focus-visible { outline: 2px solid var(--cyan-lift); outline-offset: 3px; border-radius: 4px; }
 
-  body{
-    font-family: var(--font-body);
-    font-size: 16px;
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
-    background-image:
-      radial-gradient(ellipse 900px 500px at 10% -10%, rgba(5,176,220,0.15), transparent 60%),
-      radial-gradient(ellipse 700px 500px at 100% 8%, rgba(4,96,159,0.16), transparent 55%),
-      linear-gradient(var(--bg), var(--bg));
-    background-attachment: fixed;
-  }
-
-  h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 800; margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
-  p { margin: 0; }
-
-  .container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: 24px; }
-  section { position: relative; }
-  ::selection { background: var(--cyan-dim); color: #fff; }
-  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; border-radius: 4px; }
-
-  /* ---------- Eyebrow ---------- */
-  .eyebrow {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--cyan);
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 18px;
-  }
-  .eyebrow::before {
-    content: "";
-    width: 8px; height: 8px;
-    background: var(--cyan);
-    border-radius: 1px;
-    box-shadow: 0 0 8px rgba(5,176,220,0.8);
-    flex: none;
-  }
-
-  code.cls {
-    font-family: var(--font-mono);
-    font-size: 0.88em;
-    background: rgba(255,255,255,0.05);
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 2px 7px;
-    white-space: nowrap;
-  }
-
-  /* ---------- Header / nav ---------- */
-  .site-header {
-    position: sticky;
-    top: 0;
-    z-index: 50;
-    background: rgba(10,14,23,0.82);
-    backdrop-filter: saturate(140%) blur(10px);
-    border-bottom: 1px solid rgba(255,255,255,0.06);
-  }
-  .nav { display: flex; align-items: center; justify-content: space-between; padding-block: 14px; gap: 20px; }
-  .brand {
-    display: flex; align-items: center; gap: 10px;
-    font-family: var(--font-display); font-weight: 800;
-    font-size: 1.05rem; letter-spacing: -0.01em; text-decoration: none;
-  }
-  .brand img { width: 30px; height: 30px; object-fit: contain; }
-  .brand-name { font-family: var(--font-mono); font-weight: 600; letter-spacing: -0.02em; }
-  .brand-name .dim { color: var(--muted); font-weight: 500; }
-
-  .nav-links { display: flex; align-items: center; gap: 28px; list-style: none; margin: 0; padding: 0; }
-  .nav-links a { text-decoration: none; color: var(--muted); font-size: 0.92rem; transition: color .15s ease; }
+  /* ---------- Header ---------- */
+  .site-header { position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .nav { display: flex; align-items: center; gap: 28px; height: 71px; }
+  .nav .lw-home-group { display: flex; }
+  @media (min-width: 1400px) { .nav .lw-home-group { padding-left: 0; } }
+  .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 700; font-size: 1.08rem; }
+  .nav-links { display: flex; gap: 26px; margin-left: auto; font-size: .95rem; }
+  .nav-links a { color: var(--muted); text-decoration: none; padding: 8px 0; }
   .nav-links a:hover { color: var(--ink); }
-
-  .nav-cta {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: var(--cyan-dim); color: #04121a;
-    padding: 9px 16px; border-radius: 8px;
-    font-size: 0.88rem; font-weight: 700; text-decoration: none;
-    border: 1px solid rgba(255,255,255,0.12);
-    transition: background .15s ease, transform .15s ease;
-    white-space: nowrap;
-  }
-  .nav-cta:hover { background: var(--cyan); transform: translateY(-1px); }
-
-  /* ---------- Buttons ---------- */
-  .btn {
-    display: inline-flex; align-items: center; gap: 10px;
-    font-weight: 700; text-decoration: none;
-    padding: 14px 24px; border-radius: 10px;
-    font-size: 1rem; line-height: 1;
-    transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
-    border: 1px solid transparent;
-  }
-  .btn svg { flex: none; }
-  .btn-primary { background: var(--cyan-dim); color: #04121a; box-shadow: 0 8px 24px -8px rgba(5,176,220,0.55); }
-  .btn-primary:hover { background: var(--cyan); transform: translateY(-2px); box-shadow: 0 12px 28px -8px rgba(5,176,220,0.65); }
-  .btn-ghost { background: rgba(255,255,255,0.03); color: var(--ink); border-color: var(--border); }
-  .btn-ghost:hover { background: rgba(255,255,255,0.07); border-color: #35435c; transform: translateY(-2px); }
+  .nav-cta { border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; font-size: .95rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .nav-cta:hover { border-color: var(--cyan); }
 
   /* ---------- Hero ---------- */
-  .hero { padding-top: 88px; padding-bottom: 72px; }
-  .hero-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,480px); gap: 56px; align-items: center; }
-  .hero h1 { font-size: clamp(2.1rem, 4.6vw, 3.3rem); line-height: 1.08; margin-bottom: 22px; }
-  .hero h1 .accent { color: var(--cyan); }
-  .hero-sub { color: var(--muted); font-size: 1.14rem; max-width: 54ch; margin-bottom: 30px; }
-  .hero-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 30px; }
-  .hero-meta { display: flex; flex-wrap: wrap; gap: 10px 22px; color: var(--faint); font-size: 0.86rem; font-family: var(--font-mono); }
-  .hero-meta span { display: inline-flex; align-items: center; gap: 7px; }
-  .hero-meta svg { flex: none; opacity: .8; }
+  .hero { padding-top: clamp(28px, 5vh, 52px); }
+  h1 { font-size: clamp(2.55rem, 7.4vw, 6.5rem); line-height: .98; letter-spacing: -.02em; font-stretch: 78%; }
+  h1 .long { display: block; white-space: nowrap; font-stretch: var(--stretch, 150%); transition: font-stretch 1s var(--ease); }
+  .hero-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 48px; margin-top: 22px; }
+  .hero-sub { flex: 1 1 24rem; max-width: 40rem; color: var(--muted); font-size: 1.1rem; line-height: 1.5; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 50px; padding: 0 20px; border: 0; border-radius: 6px; background: var(--cyan); color: var(--on-cyan); font: 700 1rem/1 var(--mono); letter-spacing: -.02em; text-decoration: none; cursor: pointer; transition: background-color .15s; white-space: nowrap; }
+  .btn:hover { background: var(--cyan-lift); }
+  .btn svg { flex: none; }
+  .quiet { color: var(--ink); font-weight: 600; text-underline-offset: 5px; text-decoration-color: var(--line); text-decoration-thickness: 2px; padding: 12px 0; }
+  .quiet:hover { text-decoration-color: var(--cyan); }
 
-  /* ---------- Terminal / code windows ---------- */
-  .term, .code-window {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    overflow: hidden;
-    box-shadow: 0 30px 60px -20px rgba(0,0,0,0.65);
+  /* ---------- The demo ---------- */
+  .demo { margin-top: clamp(26px, 4.5vh, 40px); background: var(--band); border-block: 1px solid var(--line); padding-block: 0 26px; }
+  .picks { display: flex; flex-wrap: wrap; gap: 0 26px; border-bottom: 1px solid var(--line); }
+  .picks button { background: none; border: 0; padding: 14px 0 12px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-size: .95rem; font-weight: 600; cursor: pointer; }
+  .picks button:hover { color: var(--ink); }
+  .picks button[aria-pressed="true"] { color: var(--ink); border-color: var(--cyan); }
+  .picks .own { margin-left: auto; }
+  .side { display: grid; grid-template-columns: 5.4rem minmax(0, 1fr); gap: 0 18px; }
+  .side > :first-child { color: var(--quiet); font-size: .95rem; line-height: 1.6; }
+  .side b { display: block; color: var(--ink); font: 800 1.7rem/1.1 var(--display); font-stretch: 80%; font-variant-numeric: tabular-nums; }
+  .before { padding-top: 18px; }
+  .before textarea { display: block; width: 100%; min-height: 3.4em; max-height: 13em; resize: none; overflow: auto; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); font: 400 1.0625rem/1.7 var(--mono); letter-spacing: -.01em; caret-color: var(--cyan); }
+  .before textarea::placeholder { color: var(--quiet); opacity: 1; }
+  .before textarea:focus-visible { outline: 0; }
+  .before:focus-within { box-shadow: inset 3px 0 0 var(--cyan); margin-left: -16px; padding-left: 16px; }
+  /* One tick is ten characters. The whole ruler is the string as pasted; the solid part is what is left. */
+  .ruler { position: relative; height: 14px; margin: 12px 0 14px; background: repeating-linear-gradient(90deg, var(--quiet) 0 1px, transparent 1px calc(1000% / var(--from, 100))); border-right: 1px solid var(--quiet); }
+  .ruler i { position: absolute; inset: 0; background: var(--cyan); transform-origin: 0 50%; transform: scaleX(var(--left, 1)); transition: transform 1s var(--ease); }
+  .out { position: relative; min-height: 5rem; font: 600 clamp(1.15rem, 2vw, 1.6rem)/1.62 var(--mono); letter-spacing: -.03em; }
+  .out span, .out button { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+  .out button { appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; letter-spacing: inherit; line-height: inherit; color: var(--cyan-lift); cursor: pointer; text-align: left; }
+  .out button:hover, .out button[aria-pressed="true"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+  .out .going { color: var(--quiet); }
+  .out .ghost { position: absolute; margin: 0; color: var(--quiet); pointer-events: none; white-space: nowrap; }
+  .out.code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.0625rem; font-weight: 400; max-height: 22rem; overflow: auto; }
+  .out.code mark { background: none; color: var(--cyan-lift); }
+  .out.waiting { color: var(--quiet); }
+  .sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 28px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .sum p { color: var(--muted); font-size: 1rem; }
+  .sum strong { color: var(--ink); }
+  .sum .saved { font: 800 clamp(1.5rem, 2.6vw, 2.1rem)/1.1 var(--display); font-stretch: 85%; color: var(--ink); }
+  .copy { min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 6px; background: transparent; font-weight: 600; font-size: .95rem; cursor: pointer; }
+  .copy:disabled { opacity: .5; cursor: default; }
+  .copy:not(:disabled):hover { border-color: var(--cyan); }
+  .here { margin-top: 14px; color: var(--quiet); font-size: .92rem; }
+
+  /* ---------- Sections ---------- */
+  .section { padding-block: clamp(72px, 10vw, 128px); }
+  .lead { margin-top: 16px; max-width: 38rem; color: var(--muted); font-size: 1.1rem; }
+  .section a:not([class]) { text-decoration-color: var(--cyan); text-underline-offset: 4px; }
+
+  /* Swaps: each row is drawn at the length it really has, in characters. */
+  .swaps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; margin-top: 44px; }
+  .swaps h3 { font-size: 1rem; font-weight: 600; color: var(--muted); padding-bottom: 12px; }
+  .swap { display: block; width: 100%; padding: 13px 0; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; cursor: pointer; font: 600 1.05rem/1.4 var(--mono); letter-spacing: -.03em; }
+  .swap .pair { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; }
+  .swap .was { color: var(--quiet); font-weight: 400; }
+  .swap .now { color: var(--ink); }
+  .swap:hover .now { color: var(--cyan-lift); }
+  .swap i { display: block; height: 4px; margin-top: 10px; background: linear-gradient(var(--cyan), var(--cyan)) 0 0 / calc(var(--b) * 1%) 100% no-repeat var(--line); width: calc(var(--a) * 1%); }
+  .js .swap i { background-size: 100% 100%; transition: background-size .9s var(--ease); }
+  .js .seen .swap i { background-size: calc(var(--b) * 1%) 100%; }
+  .swap-note { margin-top: 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); }
+
+  /* Trust */
+  .band { background: var(--band); border-block: 1px solid var(--line); }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px 72px; align-items: start; }
+  .two > * { min-width: 0; }
+  .refuse { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 26px; }
+  .refuse p { color: var(--muted); }
+  .refuse .cls { display: block; font: 600 1.1rem/1.4 var(--mono); color: var(--ink); }
+  .track { height: 74px; margin: 12px 0 26px; background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 8px); border-right: 1px solid var(--line); }
+  .track i { display: grid; place-items: center; height: 100%; background: var(--raise); border-inline: 2px solid var(--muted); font: 600 .95rem/1 var(--mono); color: var(--muted); font-style: normal; transition: margin .8s var(--ease); }
+  .track .m8 { margin-inline: 8px; }
+  .track .m32 { margin-inline: 32px; border-color: var(--cyan); color: var(--cyan-lift); }
+  .js .refuse:not(.seen) .m32 { margin-inline: 8px; }
+  .refuse .copy { margin-top: 18px; }
+  .facts { display: grid; gap: 18px; margin-top: 30px; }
+  .facts li { padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); }
+  .facts b { color: var(--ink); }
+  .big { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 32px 56px; margin-top: 64px; padding-top: 34px; border-top: 1px solid var(--line); }
+  .big dt { font: 800 clamp(2.8rem, 7vw, 5.4rem)/.95 var(--display); font-stretch: 70%; letter-spacing: -.02em; }
+  .big dd { max-width: 17rem; margin-top: 10px; color: var(--muted); font-size: 1rem; line-height: 1.45; }
+
+  /* Modes */
+  .modes { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 32px 72px; margin-top: 40px; align-items: start; }
+  .mode { position: relative; padding: 16px 0 16px 20px; border-top: 1px solid var(--line); }
+  .mode h3 { font-size: 1.08rem; }
+  .mode h3 button { background: none; border: 0; padding: 0; cursor: pointer; font: 700 1.08rem/1.4 var(--mono); letter-spacing: -.03em; }
+  .mode h3 button::after { content: ""; position: absolute; inset: 0; }
+  .mode p { color: var(--muted); font-size: 1rem; line-height: 1.5; margin-top: 2px; }
+  .js .mode:has(button[aria-pressed="true"])::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--cyan); }
+  .files { position: sticky; top: 104px; border: 1px solid var(--line); border-radius: 8px; background: var(--band); }
+  .files .cmd { background: var(--band); border-radius: 8px 8px 0 0; padding: 18px 22px; border-bottom: 1px solid var(--line); font: 600 1rem/1.4 var(--mono); letter-spacing: -.02em; overflow-wrap: anywhere; }
+  .files li { display: flex; justify-content: space-between; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); font: 400 1rem/1.4 var(--mono); letter-spacing: -.03em; transition: opacity .25s; }
+  .files li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .files li span:last-child { color: var(--muted); text-align: right; }
+  .files li.done span:last-child { color: var(--cyan-lift); }
+  .files li.out-of-scope { opacity: .45; }
+  .files pre { padding: 18px 22px; overflow: auto; font: 400 .9rem/1.65 var(--mono); color: var(--muted); border-bottom: 1px solid var(--line); }
+  .files .end { display: flex; justify-content: space-between; gap: 16px; padding: 16px 22px; color: var(--muted); font-size: 1rem; }
+  .files .end b { color: var(--ink); }
+  .exits { display: grid; grid-template-columns: 1fr 1.4fr 2fr; gap: 28px 48px; margin-top: 64px; }
+  .exits > div { display: flex; gap: 18px; align-items: flex-start; color: var(--muted); }
+  .exits dt { font: 800 3.4rem/.85 var(--display); color: var(--ink); font-stretch: 70%; }
+
+  /* CI */
+  .sheet { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); overflow: hidden; }
+  .sheet-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 20px; border-bottom: 1px solid var(--line); color: var(--muted); font: 400 .92rem/1.4 var(--mono); }
+  .sheet-top span { overflow-wrap: anywhere; min-width: 0; }
+  .sheet pre { padding: 20px; overflow-x: auto; font: 400 .94rem/1.7 var(--mono); }
+  .tok-key { color: var(--cyan-lift); } .tok-punc, .tok-com { color: var(--quiet); }
+  .note-line { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin-top: 18px; padding: 16px 20px; border: 1px solid var(--line); border-left: 3px solid var(--cyan); border-radius: 0 8px 8px 0; background: var(--bg); font-size: 1rem; }
+  .note-line code { color: var(--muted); }
+  .note-line span { grid-column: 1 / -1; color: var(--ink); overflow-wrap: anywhere; }
+
+  /* Compare */
+  .versus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 72px; margin-top: 32px; }
+  .versus h3 { font-size: 1.08rem; overflow-wrap: anywhere; }
+  .versus p { color: var(--muted); margin-top: 6px; }
+  .cmp-wrap { margin-top: 44px; overflow-x: auto; }
+  .cmp-table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 1rem; text-align: left; }
+  .cmp-table th, .cmp-table td { padding: 16px 18px 16px 0; border-top: 1px solid var(--line); vertical-align: top; font-weight: 400; color: var(--muted); }
+  .cmp-table thead th { border: 0; font-size: .95rem; color: var(--quiet); }
+  .cmp-table tbody th { color: var(--ink); font-weight: 700; }
+  .cmp-table tbody tr:first-child > * { color: var(--ink); border-top: 3px solid var(--cyan); }
+  .studio-note { margin-top: 72px; max-width: 52rem; font-size: clamp(1.15rem, 2vw, 1.4rem); line-height: 1.5; }
+  .studio-note cite { display: block; margin-top: 12px; font-style: normal; font-size: 1rem; color: var(--quiet); }
+
+  /* FAQ */
+  .faq { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr); gap: 32px 72px; align-items: start; }
+  .faq-item { border-top: 1px solid var(--line); }
+  .faq-item:last-child { border-bottom: 1px solid var(--line); }
+  .faq-item summary { display: flex; justify-content: space-between; gap: 20px; padding: 18px 0; font-weight: 650; cursor: pointer; list-style: none; }
+  .faq-item summary::-webkit-details-marker { display: none; }
+  .faq-item summary::after { content: ""; flex: none; width: 11px; height: 11px; margin-top: 6px; border: solid var(--cyan); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; }
+  .faq-item[open] summary::after { transform: translateY(5px) rotate(225deg); }
+  .faq-a { padding: 0 40px 22px 0; color: var(--muted); font-size: 1.02rem; }
+
+  /* Close */
+  .close { background: var(--cyan); color: var(--on-cyan); padding-block: clamp(64px, 9vw, 112px); }
+  .close h2 { font-size: clamp(2.3rem, 6.4vw, 5rem); font-stretch: 78%; max-width: 15em; }
+  .close p { margin: 18px 0 30px; max-width: 34rem; font-size: 1.15rem; font-weight: 500; }
+  .close .btn { background: var(--on-cyan); color: #fff; }
+  .close .btn:hover { background: #0C2733; }
+  .close .quiet { color: var(--on-cyan); text-decoration-color: currentColor; }
+  .close :focus-visible, .close:focus-visible { outline-color: var(--on-cyan); }
+
+  .site-footer { padding-block: 44px 96px; color: var(--quiet); font-size: .95rem; }
+  .footer-grid { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 48px; }
+  .footer-links { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+  .footer-links a { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; color: var(--muted); text-decoration: none; }
+  .footer-links a:hover, .footer-fleet a:hover { color: var(--ink); }
+  .footer-fleet { margin-top: 26px; } .footer-fleet a { color: var(--muted); }
+  .footer-meta { margin-top: 10px; }
+
+  @media (max-width: 960px) {
+    .nav-links { display: none; } .nav-cta { margin-left: auto; }
+    .two, .faq { grid-template-columns: minmax(0, 1fr); }
+    /* Flex, so the panel can stay in sight while the flags below it are tapped. */
+    .modes { display: flex; flex-direction: column; align-items: stretch; gap: 20px; }
+    .files { top: 80px; z-index: 2; order: -1; box-shadow: 0 -10px 0 var(--bg); }
+    .files .cmd, .files li, .files .end { padding-block: 9px; }
+    .files pre { max-height: 154px; padding-block: 10px; }
   }
-  .term-bar, .code-bar {
-    display: flex; align-items: center; gap: 8px;
-    padding: 11px 14px;
-    background: var(--surface-2);
-    border-bottom: 1px solid var(--border);
+  @media (max-width: 720px) {
+    body { font-size: 16px; }
+    .container { padding-inline: 20px; }
+    .hero { padding-top: 22px; }
+    .hero-row { margin-top: 14px; gap: 16px; }
+    .actions { gap: 2px 22px; }
+    .demo { margin-top: 14px; }
+    .before { padding-top: 14px; }
+    .hero-sub { font-size: 1.02rem; }
+    .btn { width: 100%; font-size: .98rem; }
+    .actions { width: 100%; justify-content: center; }
+    .picks { gap: 0 20px; } .picks .own { margin-left: 0; }
+    .side { grid-template-columns: minmax(0, 1fr); }
+    .side > :first-child { display: flex; align-items: baseline; gap: 8px; }
+    .side b { display: inline; font-size: 1.25rem; }
+    .before textarea { font-size: 1rem; line-height: 1.6; max-height: 9.6em; }
+    .swaps, .versus { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+    .exits { grid-template-columns: minmax(0, 1fr); }
+    .refuse { padding: 18px; }
+    .faq-a { padding-right: 0; }
   }
-  .term-dot { width: 11px; height: 11px; border-radius: 50%; }
-  .term-dot.r { background: #E5645B; }
-  .term-dot.y { background: #E0AC4C; }
-  .term-dot.g { background: #4CB874; }
-  .term-title, .code-filename {
-    margin-inline: auto;
-    font-family: var(--font-mono);
-    font-size: 0.78rem;
-    color: var(--faint);
-    transform: translateX(-18px);
+  @media (max-width: 370px) { .nav { gap: 10px; } .nav-cta { padding: 7px 9px; font-size: .88rem; } .brand { gap: 6px; } .brand img { width: 26px; height: 26px; } }
+  @media (max-width: 480px) { code { white-space: normal; overflow-wrap: anywhere; } }
+  pre code { white-space: pre; overflow-wrap: normal; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
   }
-  .term-body { padding: 20px 20px 24px; font-family: var(--font-mono); font-size: 0.86rem; line-height: 1.75; }
-  .term-line { display: flex; gap: 10px; }
-  .term-prompt { color: var(--cyan); flex: none; }
-  .term-cmd { color: var(--ink); }
-  .term-dim { color: var(--faint); }
-  .term-file { color: var(--ink); margin-top: 14px; }
-  .term-hit { color: var(--muted); padding-left: 14px; }
-  .term-bad { color: var(--amber); }
-  .term-good { color: #56D4A0; }
-  .term-sum { color: var(--muted); margin-top: 14px; border-left: 2px solid var(--cyan-dim); padding-left: 12px; }
-  .caret { display: inline-block; width: 8px; height: 1.05em; background: var(--cyan); vertical-align: text-bottom; animation: blink 1.1s steps(1) infinite; }
-  @keyframes blink { 50% { opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
-
-  .copy-btn {
-    font-family: var(--font-mono); font-size: 0.76rem;
-    color: var(--muted);
-    background: rgba(255,255,255,0.04);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 5px 10px;
-    display: inline-flex; align-items: center; gap: 6px;
-    cursor: pointer;
-    transition: color .15s ease, border-color .15s ease, background .15s ease;
-  }
-  .copy-btn:hover { color: var(--ink); border-color: #35435c; background: rgba(255,255,255,0.08); }
-  .copy-btn svg { flex: none; }
-  .code-body { margin: 0; padding: 22px 22px 26px; overflow-x: auto; font-family: var(--font-mono); font-size: 0.86rem; line-height: 1.75; }
-  .code-body code { white-space: pre; }
-  .tok-punc { color: var(--faint); }
-  .tok-key { color: var(--cyan); }
-  .tok-str { color: var(--amber); }
-  .tok-com { color: var(--faint); font-style: italic; }
-
-  /* ---------- Section shells ---------- */
-  .section { padding-block: 88px; }
-  .section-head { max-width: 660px; margin-bottom: 48px; }
-  .section-head h2 { font-size: clamp(1.6rem, 3vw, 2.2rem); margin-bottom: 14px; }
-  .section-head p { color: var(--muted); font-size: 1.05rem; }
-  .divider { height: 1px; background: linear-gradient(90deg, transparent, var(--border) 20%, var(--border) 80%, transparent); border: none; margin: 0; }
-
-  /* ---------- Before / after ---------- */
-  .swap-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
-  .swap {
-    display: flex; align-items: center; gap: 14px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 14px 18px;
-    font-family: var(--font-mono);
-    font-size: 0.9rem;
-  }
-  .swap .before { color: var(--amber); flex: 1; }
-  .swap .arrow { color: var(--faint); flex: none; }
-  .swap .after { color: var(--cyan); font-weight: 600; flex: 1; text-align: right; }
-  .swap-note { margin-top: 26px; color: var(--muted); font-size: 0.95rem; }
-
-  /* ---------- Cards ---------- */
-  .feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 20px; }
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 26px 24px;
-    transition: border-color .15s ease, transform .15s ease, background .15s ease;
-  }
-  .card:hover { border-color: #35435c; transform: translateY(-3px); background: var(--surface-2); }
-  .card-icon {
-    width: 42px; height: 42px; border-radius: 10px;
-    display: flex; align-items: center; justify-content: center;
-    margin-bottom: 16px;
-    background: rgba(5,176,220,0.14);
-    color: var(--cyan);
-    font-family: var(--font-mono);
-    font-weight: 700;
-  }
-  .card.deep .card-icon { background: rgba(4,96,159,0.22); color: #6FB6E8; }
-  .card h3 { font-size: 1.06rem; margin-bottom: 9px; }
-  .card h3 code { font-family: var(--font-mono); font-size: 0.92em; color: var(--cyan); }
-  .card p { color: var(--muted); font-size: 0.95rem; }
-  .card.wide { grid-column: span 2; }
-
-  /* ---------- Compare grid ---------- */
-  .compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 20px; }
-
-  /* ---------- Split section ---------- */
-  .split .container { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 56px; align-items: center; }
-  .split-copy h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); margin-bottom: 16px; }
-  .split-copy p { color: var(--muted); margin-bottom: 16px; }
-  .split-copy ul { margin: 0 0 8px; padding-left: 0; list-style: none; display: grid; gap: 12px; }
-  .split-copy li { display: flex; gap: 10px; color: var(--muted); font-size: 0.95rem; align-items: flex-start; }
-  .split-copy li svg { flex: none; margin-top: 4px; color: var(--cyan); }
-  .split-copy li b { color: var(--ink); font-weight: 600; }
-
-  /* ---------- Callout ---------- */
-  .note {
-    margin-top: 26px;
-    display: flex; gap: 14px; align-items: flex-start;
-    background: rgba(5,176,220,0.07);
-    border: 1px solid rgba(5,176,220,0.24);
-    border-radius: 12px;
-    padding: 18px 20px;
-  }
-  .note svg { flex: none; color: var(--cyan); margin-top: 2px; }
-  .note p { color: var(--muted); font-size: 0.94rem; }
-  .note b { color: var(--ink); }
-
-  /* ---------- Exit codes ---------- */
-  .exit-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px,1fr)); gap: 14px; margin-top: 30px; }
-  .exit-chip { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
-  .exit-chip .n { font-family: var(--font-mono); font-size: 1.5rem; font-weight: 700; color: var(--cyan); line-height: 1; }
-  .exit-chip .d { display: block; margin-top: 8px; color: var(--muted); font-size: 0.9rem; }
-
-  /* ---------- Final CTA ---------- */
-  .cta-final { text-align: center; padding-block: 96px; }
-  .cta-final h2 { font-size: clamp(1.8rem, 4vw, 2.6rem); margin-bottom: 18px; }
-  .cta-final p { color: var(--muted); font-size: 1.08rem; max-width: 52ch; margin: 0 auto 34px; }
-  .cta-final .hero-actions { justify-content: center; }
-
-  /* ---------- Footer ---------- */
-  .site-footer { border-top: 1px solid var(--border); padding-block: 44px; }
-  .footer-grid { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
-  .footer-logo img { height: 22px; width: auto; }
-  .footer-links { display: flex; gap: 26px; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
-  .footer-links a { color: var(--muted); text-decoration: none; font-size: 0.9rem; display: inline-flex; align-items: center; gap: 8px; }
-  .footer-links a:hover { color: var(--ink); }
-  .footer-links img { width: 17px; height: 17px; filter: invert(1) brightness(1.6); }
-  .footer-meta { color: var(--faint); font-size: 0.82rem; font-family: var(--font-mono); margin-top: 22px; text-align: center; }
-  .footer-fleet { color: var(--faint); font-size: 0.86rem; margin-top: 22px; text-align: center; }
-  .footer-fleet a { color: var(--muted); text-decoration: none; }
-  .footer-fleet a:hover { color: var(--ink); }
-
-  /* ---------- Responsive ---------- */
-  @media (max-width: 980px){
-    .hero-grid { grid-template-columns: 1fr; }
-    .hero { padding-top: 40px; }
-    .feature-grid { grid-template-columns: repeat(2, 1fr); }
-    .split .container { grid-template-columns: 1fr; }
-    .split-copy { order: 1; }
-    .split .code-window { order: 2; }
-    .swap-grid { grid-template-columns: 1fr; }
-    .compare-grid { grid-template-columns: 1fr; }
-  }
-  @media (max-width: 680px){
-    .nav-links { display: none; }
-    .feature-grid { grid-template-columns: 1fr; }
-    .card.wide { grid-column: span 1; }
-    .section { padding-block: 60px; }
-    .hero { padding-bottom: 50px; }
-    .footer-grid { flex-direction: column; align-items: flex-start; }
-    .term-body, .code-body { font-size: 0.78rem; }
-  }
-  /* FAQ, collapsed. Eight expanded answers were a third of this page's words and all
-     of them below the fold; a summary row per question keeps the coverage (and the
-     FAQPage rich result) without the wall. Same pattern as RepoYeti and SageThumbs.
-     Every answer is also in the FAQPage JSON-LD, so nothing is lost by collapsing. */
-  .faq-list{display:grid;gap:9px;max-width:840px}
-  .faq-item{background:var(--surface);border:1px solid var(--border);border-radius:10px}
-  .faq-item>summary{cursor:pointer;list-style:none;padding:14px 16px;font-weight:600;color:var(--ink);display:flex;align-items:center;gap:12px;transition:color .15s}
-  .faq-item>summary::-webkit-details-marker{display:none}
-  .faq-item>summary::after{content:"+";margin-left:auto;font-size:17px;line-height:1;color:var(--muted)}
-  .faq-item[open]>summary::after{content:"\2212"}
-  .faq-item>summary:hover{color:var(--cyan)}
-  .faq-item>summary:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px;border-radius:10px}
-  .faq-a{padding:0 16px 15px;margin:0;color:var(--muted);line-height:1.6;max-width:72ch}
-  .studio-note{margin:28px 0 0;padding:18px 22px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--cyan);border-radius:14px;color:var(--muted);font-size:.96rem;line-height:1.55;max-width:72ch}
-  .studio-note cite{display:block;margin-top:8px;font-style:normal;font-size:.84rem;color:var(--faint)}
-  .cmp-wrap{margin-top:26px;background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow-x:auto}
-  .cmp-table{width:100%;border-collapse:collapse;font-size:.92rem;min-width:620px;text-align:left}
-  .cmp-table th,.cmp-table td{padding:13px 16px;border-bottom:1px solid var(--border);vertical-align:top}
-  .cmp-table thead th{font-family:var(--font-mono);font-size:.76rem;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);background:var(--surface-2)}
-  .cmp-table tbody tr:last-child th,.cmp-table tbody tr:last-child td{border-bottom:0}
-  .cmp-table tbody th{font-weight:700;color:var(--ink)}
-  .cmp-table tbody td{color:var(--muted)}
-  .cmp-table tbody tr:first-child{background:rgba(5,176,220,0.06)}
-  .cmp-table tbody tr:first-child th{color:var(--cyan)}
 </style>
 <style>
 /* Back to the parent studio: a bare arrow at the top left of the page.
@@ -632,219 +534,175 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
 
 <main id="top">
 
-  <!-- ============ HERO ============ -->
-  <section class="hero container" aria-labelledby="hero-heading">
-    <div class="hero-grid">
-      <div>
-        <p class="eyebrow">@lunawerx/normwind · v4.1.2 · node 22.18+ or 24.11+</p>
-        <h1 id="hero-heading">Your Tailwind classes are longer <span class="accent">than Tailwind needs them to be.</span></h1>
-        <p class="hero-sub" id="about">NormWind is a free, MIT-licensed, zero-config CLI and GitHub Action that rewrites bloated Tailwind utility strings into their canonical short form, using Tailwind's own engine.</p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="https://www.npmjs.com/package/@lunawerx/normwind">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v13m0 0-4.5-4.5M12 16l4.5-4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 19.5h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            Get it on npm
-          </a>
-          <a class="btn btn-ghost" href="https://github.com/LunarWerxs/NormWind">
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.15c-3.2.7-3.88-1.36-3.88-1.36-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.64 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.7 5.4-5.27 5.69.42.36.78 1.07.78 2.16v3.2c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
-            View on GitHub
-          </a>
-        </div>
-        <div class="hero-meta">
-          <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 21s-7-4.6-9.5-9C1 8.5 2.5 5 6 5c2 0 3.5 1.2 4 2 .5-.8 2-2 4-2 3.5 0 5 3.5 3.5 7-2.5 4.4-9.5 9-9.5 9Z" stroke="currentColor" stroke-width="1.6"/></svg> Free &amp; MIT-licensed</span>
-          <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> Zero config</span>
-          <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z" stroke="currentColor" stroke-width="1.6"/><path d="m8.5 12 2.2 2.2 4.8-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg> Tailwind v4</span>
-          <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M5 7.5A2.5 2.5 0 0 1 7.5 5h9A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5v-9Z" stroke="currentColor" stroke-width="1.6"/></svg> Vue, JS, TS, JSX, TSX</span>
+  <section class="hero" aria-labelledby="hero-heading">
+    <div class="container">
+      <h1 id="hero-heading">Your Tailwind classes are <span class="long">too long.</span></h1>
+      <div class="hero-row">
+        <p class="hero-sub" id="about">NormWind is a free, MIT-licensed, zero-config CLI and GitHub Action that rewrites them into their canonical short form, using Tailwind's own engine.</p>
+        <div class="actions">
+          <button class="btn" type="button" data-copy="npx @lunawerx/normwind" aria-label="Copy the command npx @lunawerx/normwind">
+            <span>npx @lunawerx/normwind</span>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10" stroke="currentColor" stroke-width="2"/></svg>
+          </button>
+          <a class="quiet" href="https://github.com/LunarWerxs/NormWind">View on GitHub</a>
         </div>
       </div>
+    </div>
 
-      <div class="term" role="img" aria-label="Mock terminal running npx normwind, showing two findings in a Vue file and a summary line">
-        <div class="term-bar">
-          <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
-          <span class="term-title">normwind: audit</span>
+    <div class="demo" id="demo" role="group" aria-label="Try NormWind on a class list">
+      <div class="container">
+        <div class="picks">
+          <button type="button" aria-pressed="true" data-pick="flex flex-col w-[100%] pl-6 pr-6 pt-4 pb-4 mt-[8px] mb-[8px] rounded-[24px] border-t border-b border-l border-r text-sm leading-6 overflow-x-hidden overflow-y-hidden">Card</button>
+          <button type="button" aria-pressed="false" data-pick="fixed top-0 right-0 bottom-0 left-0 w-[100%] h-[100%] content-center justify-center p-[1rem] max-[64rem]:px-2 max-[64rem]:py-2">Modal</button>
+          <button type="button" aria-pressed="false" data-pick="inline-flex pl-[16px] pr-[16px] pt-[8px] pb-[8px] gap-x-2 gap-y-2 rounded-[8px] text-sm leading-5 !font-bold hover:pl-5 hover:pr-5">Button</button>
+          <button type="button" aria-pressed="false" data-pick="block w-[100%] overflow-hidden text-ellipsis whitespace-nowrap text-base leading-6 pt-[4px] pb-[4px]">Title</button>
+          <button type="button" aria-pressed="false" class="own" data-pick="">Paste your own</button>
         </div>
-        <div class="term-body">
-          <div class="term-line"><span class="term-prompt">$</span><span class="term-cmd">npx @lunawerx/normwind</span></div>
-          <div class="term-dim">scanning **/*.{vue,js,mjs,ts,jsx,tsx}</div>
-          <div class="term-file">src/components/Card.vue</div>
-          <div class="term-hit">12:18 <span class="term-bad">px-4 py-4</span> → <span class="term-good">p-4</span></div>
-          <div class="term-hit">31:24 <span class="term-bad">w-6 h-6</span> → <span class="term-good">size-6</span></div>
-          <div class="term-file">src/views/Home.vue</div>
-          <div class="term-hit">&nbsp;8:11 <span class="term-bad">rounded-[24px]</span> → <span class="term-good">rounded-3xl</span></div>
-          <div class="term-sum">3 findings in 2 files · exit 1<br>run with --fix to rewrite<span class="caret" aria-hidden="true"></span></div>
+
+        <div class="side before">
+          <label for="nw-in">Before <b id="nw-from">165</b></label>
+          <textarea id="nw-in" rows="2" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste a class list, or a whole Vue, Svelte, HTML or JSX snippet">flex flex-col w-[100%] pl-6 pr-6 pt-4 pb-4 mt-[8px] mb-[8px] rounded-[24px] border-t border-b border-l border-r text-sm leading-6 overflow-x-hidden overflow-y-hidden</textarea>
         </div>
+        <div class="side">
+          <span></span>
+          <div class="ruler" id="nw-ruler" aria-hidden="true"><i></i></div>
+        </div>
+        <div class="side after">
+          <div>After <b id="nw-to">80</b></div>
+          <div class="out" id="nw-out">flex flex-col w-full px-6 py-4 my-2 rounded-3xl border text-sm/6 overflow-hidden</div>
+        </div>
+        <div class="sum">
+          <p class="saved" id="nw-saved">85 characters saved</p>
+          <p id="nw-note" aria-live="polite">Pick a blue class to see why.</p>
+          <button class="copy" id="nw-copy" type="button">Copy result</button>
+        </div>
+        <p class="here">NormWind 4.1.2's own <code>--fix</code> code, in this tab. Nothing you paste is sent.</p>
       </div>
     </div>
   </section>
 
-  <hr class="divider">
-
-  <!-- ============ SWAPS ============ -->
   <section class="section" id="swaps" aria-labelledby="swaps-heading">
     <div class="container">
-      <div class="section-head">
-        <p class="eyebrow">// at a glance</p>
-        <h2 id="swaps-heading">Two kinds of noise, collapsed.</h2>
-        <p>Verbose utility combinations, and arbitrary values Tailwind already names. Both are audited and both can be rewritten.</p>
+      <h2 id="swaps-heading">Two kinds of noise, collapsed.</h2>
+      <p class="lead">Verbose utility combinations, and arbitrary values Tailwind already names. Both are audited and both can be rewritten.</p>
+      <div class="swaps" data-scene>
+        <div>
+          <h3>Verbose combinations</h3>
+          <button class="swap" type="button" data-try="px-4 py-4" style="--a:25.0;--b:33.3"><span class="pair"><span class="was">px-4 py-4</span> <span class="now">p-4</span></span><i></i></button>
+          <button class="swap" type="button" data-try="pl-2 pr-2" style="--a:25.0;--b:44.4"><span class="pair"><span class="was">pl-2 pr-2</span> <span class="now">px-2</span></span><i></i></button>
+          <button class="swap" type="button" data-try="mt-3 mb-3" style="--a:25.0;--b:44.4"><span class="pair"><span class="was">mt-3 mb-3</span> <span class="now">my-3</span></span><i></i></button>
+          <button class="swap" type="button" data-try="w-6 h-6" style="--a:19.4;--b:85.7"><span class="pair"><span class="was">w-6 h-6</span> <span class="now">size-6</span></span><i></i></button>
+          <button class="swap" type="button" data-try="left-0 right-0" style="--a:38.9;--b:64.3"><span class="pair"><span class="was">left-0 right-0</span> <span class="now">inset-x-0</span></span><i></i></button>
+          <button class="swap" type="button" data-try="content-center justify-center" style="--a:80.6;--b:69.0"><span class="pair"><span class="was">content-center justify-center</span> <span class="now">place-content-center</span></span><i></i></button>
+          <button class="swap" type="button" data-try="overflow-x-hidden overflow-y-hidden" style="--a:97.2;--b:42.9"><span class="pair"><span class="was">overflow-x-hidden overflow-y-hidden</span> <span class="now">overflow-hidden</span></span><i></i></button>
+        </div>
+        <div>
+          <h3>Values with a name already</h3>
+          <button class="swap" type="button" data-try="rounded-[24px]" style="--a:38.9;--b:78.6"><span class="pair"><span class="was">rounded-[24px]</span> <span class="now">rounded-3xl</span></span><i></i></button>
+          <button class="swap" type="button" data-try="w-[100%]" style="--a:22.2;--b:75.0"><span class="pair"><span class="was">w-[100%]</span> <span class="now">w-full</span></span><i></i></button>
+          <button class="swap" type="button" data-try="h-[1.5rem]" style="--a:27.8;--b:30.0"><span class="pair"><span class="was">h-[1.5rem]</span> <span class="now">h-6</span></span><i></i></button>
+          <button class="swap" type="button" data-try="p-[1rem]" style="--a:22.2;--b:37.5"><span class="pair"><span class="was">p-[1rem]</span> <span class="now">p-4</span></span><i></i></button>
+          <button class="swap" type="button" data-try="m-[8px]" style="--a:19.4;--b:42.9"><span class="pair"><span class="was">m-[8px]</span> <span class="now">m-2</span></span><i></i></button>
+          <p class="swap-note">Also <code>gap-x-4 gap-y-4</code>, <code>top-0 bottom-0</code>, <code>items-start justify-items-start</code>, <code>self-end justify-self-end</code>, and the rest of Tailwind's shorthand families.</p>
+        </div>
       </div>
-
-      <div class="swap-grid">
-        <div class="swap"><span class="before">px-4 py-4</span><span class="arrow">→</span><span class="after">p-4</span></div>
-        <div class="swap"><span class="before">rounded-[24px]</span><span class="arrow">→</span><span class="after">rounded-3xl</span></div>
-        <div class="swap"><span class="before">pl-2 pr-2</span><span class="arrow">→</span><span class="after">px-2</span></div>
-        <div class="swap"><span class="before">w-[100%]</span><span class="arrow">→</span><span class="after">w-full</span></div>
-        <div class="swap"><span class="before">mt-3 mb-3</span><span class="arrow">→</span><span class="after">my-3</span></div>
-        <div class="swap"><span class="before">h-[1.5rem]</span><span class="arrow">→</span><span class="after">h-6</span></div>
-        <div class="swap"><span class="before">w-6 h-6</span><span class="arrow">→</span><span class="after">size-6</span></div>
-        <div class="swap"><span class="before">p-[1rem]</span><span class="arrow">→</span><span class="after">p-4</span></div>
-        <div class="swap"><span class="before">left-0 right-0</span><span class="arrow">→</span><span class="after">inset-x-0</span></div>
-        <div class="swap"><span class="before">m-[8px]</span><span class="arrow">→</span><span class="after">m-2</span></div>
-        <div class="swap"><span class="before">content-center justify-center</span><span class="arrow">→</span><span class="after">place-content-center</span></div>
-        <div class="swap"><span class="before">overflow-x-hidden overflow-y-hidden</span><span class="arrow">→</span><span class="after">overflow-hidden</span></div>
-      </div>
-
-      <p class="swap-note">Also <code class="cls">gap-x-4 gap-y-4</code>, <code class="cls">top-0 bottom-0</code>, <code class="cls">items-start justify-items-start</code>, <code class="cls">self-end justify-self-end</code>, and the rest of Tailwind's shorthand families.</p>
     </div>
   </section>
 
-  <hr class="divider">
-
-  <!-- ============ TRUST ============ -->
-  <section class="section split" id="trust" aria-labelledby="trust-heading">
+  <section class="section band" id="trust" aria-labelledby="trust-heading">
     <div class="container">
-      <div class="split-copy">
-        <p class="eyebrow">// why you can trust it</p>
-        <h2 id="trust-heading">NormWind doesn't invent mappings.</h2>
-        <p>Every "after" is something Tailwind itself considers equivalent to the "before". There is no heuristic and no house style in the middle.</p>
-        <ul>
-          <li>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><b>Shorthand groups</b> come from a vendored copy of <code class="cls">eslint-plugin-tailwindcss</code>'s utility-group definitions.</span>
-          </li>
-          <li>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><b>Canonical values</b> come from Tailwind's own <code class="cls">designSystem.canonicalizeCandidates</code> engine.</span>
-          </li>
-          <li>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><b>Your Tailwind wins.</b> It resolves the Tailwind install in the scanned project first, so fixes match the version that will actually build it.</span>
-          </li>
-          <li>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><b>Nothing is written into your repo.</b> The bundled canonical snapshot makes the first run fast and deterministic, and stays inside the package.</span>
-          </li>
-        </ul>
-        <div class="note">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" stroke="currentColor" stroke-width="1.6"/></svg>
-          <p><b>On Tailwind 4.0</b>, which predates the canonicalization API, it still fixes shorthand groups and leaves arbitrary values alone.</p>
+      <div class="two">
+        <div>
+          <h2 id="trust-heading">NormWind doesn't invent mappings.</h2>
+          <p class="lead">Every "after" is something Tailwind itself considers equivalent to the "before". There is no heuristic and no house style in the middle.</p>
+          <ul class="facts">
+            <li><b>Shorthand groups</b> come from a vendored copy of <code>eslint-plugin-tailwindcss</code>'s utility-group definitions.</li>
+            <li><b>Canonical values</b> come from Tailwind's own <code>designSystem.canonicalizeCandidates</code> engine.</li>
+            <li><b>Your Tailwind wins.</b> It resolves the Tailwind install in the scanned project first, so fixes match the version that will actually build it.</li>
+            <li><b>Nothing is written into your repo.</b> The bundled canonical snapshot makes the first run fast and deterministic, and stays inside the package.</li>
+            <li><b>On Tailwind 4.0</b>, which predates the canonicalization API, it still fixes shorthand groups and leaves arbitrary values alone.</li>
+          </ul>
         </div>
-        <article aria-label="LunarWerx studio note">
-          <blockquote class="studio-note">"Every rewrite in NormWind comes directly from Tailwind's own canonicalizeCandidates engine and verified shorthand groups, and any merge whose compiled CSS differs is skipped."<cite>- Michael Griswold, LunarWerx</cite></blockquote>
-        </article>
-      </div>
-
-      <div class="code-window">
-        <div class="code-bar">
-          <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
-          <span class="code-filename">Card.vue: before / after</span>
+        <div class="refuse" data-scene>
+          <code class="cls">ml-2 mr-2 mx-8</code>
+          <div class="track" aria-hidden="true"><i class="m8">8px margins</i></div>
+          <code class="cls">mx-2 mx-8</code>
+          <div class="track" aria-hidden="true"><i class="m32">32px margins</i></div>
+          <p>Merged, <code>mx-8</code> would win and move the box. NormWind compares the CSS on both sides, then leaves this alone.</p>
+          <button class="copy" type="button" data-try="ml-2 mr-2 mx-8">Try this one above</button>
         </div>
-        <pre class="code-body"><code><span class="tok-com">&lt;!-- before --&gt;</span>
-&lt;<span class="tok-key">div</span> <span class="tok-key">class</span>=<span class="tok-str">"px-4 py-4 mt-3 mb-3
-     rounded-[24px] w-6 h-6"</span>&gt;
-
-<span class="tok-com">&lt;!-- after: normwind --fix --&gt;</span>
-&lt;<span class="tok-key">div</span> <span class="tok-key">class</span>=<span class="tok-str">"p-4 my-3
-     rounded-3xl size-6"</span>&gt;</code></pre>
       </div>
+      <dl class="big">
+        <div><dt>23,286</dt><dd>Tailwind 4.3.5 classes scanned to build the bundled snapshot</dd></div>
+        <div><dt>12,438</dt><dd>canonical replacements extracted from Tailwind's own engine</dd></div>
+        <div><dt>0</dt><dd>config files to write</dd></div>
+      </dl>
     </div>
   </section>
 
-  <hr class="divider">
-
-  <!-- ============ MODES ============ -->
   <section class="section" id="modes" aria-labelledby="modes-heading">
     <div class="container">
-      <div class="section-head">
-        <p class="eyebrow">// fix modes</p>
-        <h2 id="modes-heading">Audit it, preview it, or let it rewrite.</h2>
-        <p>Start read-only. Widen the blast radius only when you want to.</p>
-      </div>
-
-      <div class="feature-grid">
-        <div class="card">
-          <div class="card-icon">$</div>
-          <h3><code>normwind</code></h3>
-          <p>Audits the project and reports every finding with file and line. Exits <code class="cls">1</code>, so it gates without extra flags.</p>
+      <h2 id="modes-heading">Audit it, preview it, or let it rewrite.</h2>
+      <p class="lead">Start read-only. Widen the blast radius only when you want to.</p>
+      <div class="modes">
+        <div>
+          <div class="mode"><h3><button type="button" data-mode="audit" aria-pressed="true">normwind</button></h3><p>Audits the project and reports every finding with file and line. Exits <code>1</code>, so it gates without extra flags.</p></div>
+          <div class="mode"><h3><button type="button" data-mode="fix" aria-pressed="false">--fix</button></h3><p>The safe default. Rewrites markup files (<code>.vue</code>, <code>.svelte</code>, <code>.astro</code>, <code>.html</code>) then re-audits, with per-file fault isolation.</p></div>
+          <div class="mode"><h3><button type="button" data-mode="fixall" aria-pressed="false">--fixall</button></h3><p>The whole codebase: markup plus JS, MJS, CJS, TS, JSX, TSX, MTS, CTS. Same transforms, wider reach, one pass.</p></div>
+          <div class="mode"><h3><button type="button" data-mode="dry" aria-pressed="false">--dry-run</button></h3><p>Pair it with either fix mode to see exactly which files <em>would</em> be rewritten. Nothing touches disk.</p></div>
+          <div class="mode"><h3><button type="button" data-mode="json" aria-pressed="false">--json</button></h3><p>Machine-readable findings for CI dashboards, custom reporters, or anything else that would rather not parse a terminal.</p></div>
+          <div class="mode"><h3><button type="button" data-mode="scope" aria-pressed="false">Scope it</button></h3><p>Pass a folder or glob. With no arguments it scans the project and skips <code>node_modules</code> and build scratch.</p></div>
         </div>
-        <div class="card">
-          <div class="card-icon">✓</div>
-          <h3><code>--fix</code></h3>
-          <p>The safe default. Rewrites markup files (<code class="cls">.vue</code>, <code class="cls">.svelte</code>, <code class="cls">.astro</code>, <code class="cls">.html</code>) then re-audits, with per-file fault isolation.</p>
-        </div>
-        <div class="card deep">
-          <div class="card-icon">↔</div>
-          <h3><code>--fixall</code></h3>
-          <p>The whole codebase: markup plus JS, MJS, CJS, TS, JSX, TSX, MTS, CTS. Same transforms, wider reach, one pass.</p>
-        </div>
-        <div class="card deep">
-          <div class="card-icon">👁</div>
-          <h3><code>--dry-run</code></h3>
-          <p>Pair it with either fix mode to see exactly which files <em>would</em> be rewritten. Nothing touches disk.</p>
-        </div>
-        <div class="card">
-          <div class="card-icon">{ }</div>
-          <h3><code>--json</code></h3>
-          <p>Machine-readable findings for CI dashboards, custom reporters, or anything else that would rather not parse a terminal.</p>
-        </div>
-        <div class="card">
-          <div class="card-icon">◎</div>
-          <h3>Scope it</h3>
-          <p>Pass a folder or glob. With no arguments it scans the project and skips <code class="cls">node_modules</code> and build scratch.</p>
+        <div class="files" id="files" aria-live="polite">
+          <div class="cmd" id="files-cmd">npx @lunawerx/normwind</div>
+          <ul id="files-list">
+            <li><span>components/Card.vue</span><span>3 findings</span></li>
+            <li><span>components/Nav.svelte</span><span>2 findings</span></li>
+            <li><span>components/Button.tsx</span><span>2 findings</span></li>
+            <li><span>Hero.astro</span><span>1 finding</span></li>
+          </ul>
+          <pre id="files-json" hidden tabindex="0">{
+  "version": "4.1.2",
+  "ruleId": "tailwindcss/enforces-shorthand",
+  "lintedFiles": 4,
+  "findingCount": 8,
+  "findings": [
+    {
+      "filePath": "src/components/Button.tsx",
+      "line": 1,
+      "column": 43,
+      "message": "Classnames 'px-3, py-3' could be
+        replaced by the 'p-3' shorthand!"
+    }, ...</pre>
+          <div class="end"><span>A small sample project</span><b id="files-end">exit 1</b></div>
         </div>
       </div>
-
-      <div class="exit-strip">
-        <div class="exit-chip"><span class="n">0</span><span class="d">Nothing to clean up.</span></div>
-        <div class="exit-chip"><span class="n">1</span><span class="d">Findings reported. This is the one CI should fail on.</span></div>
-        <div class="exit-chip"><span class="n">2</span><span class="d">Usage or runtime error, kept distinct so a broken invocation never reads as a clean repo.</span></div>
-      </div>
+      <dl class="exits" aria-label="Exit codes">
+        <div><dt>0</dt><dd>Nothing to clean up.</dd></div>
+        <div><dt>1</dt><dd>Findings reported. This is the one CI should fail on.</dd></div>
+        <div><dt>2</dt><dd>Usage or runtime error, kept distinct so a broken invocation never reads as a clean repo.</dd></div>
+      </dl>
     </div>
   </section>
 
-  <hr class="divider">
-
-  <!-- ============ CI ============ -->
-  <section class="section split" id="ci" aria-labelledby="ci-heading">
-    <div class="container">
-      <div class="split-copy">
-        <p class="eyebrow">// in ci</p>
+  <section class="section band" id="ci" aria-labelledby="ci-heading">
+    <div class="container two">
+      <div>
         <h2 id="ci-heading">Utility bloat stops landing on main.</h2>
-        <p>A <a href="https://github.com/marketplace/actions/normwind-tailwind-audit" style="color:var(--cyan)">first-party GitHub Action</a> annotates the PR and fails it on findings. Elsewhere, one command.</p>
-        <ul>
-          <li>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><b>Inline annotations</b> land on the exact class string, not in a log you have to go read.</span>
-          </li>
-          <li>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><b>Deterministic</b>: the bundled snapshot means no cold-boot Tailwind compile on every run.</span>
-          </li>
-          <li>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m5 12 5 5 9-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><b>Bounded</b>: the CLI starts a fresh Tailwind engine every 1,000 canonicalizations, so memory stays flat, and the GitHub Action stops at 10,000 per run.</span>
-          </li>
+        <p class="lead">A <a href="https://github.com/marketplace/actions/normwind-tailwind-audit">first-party GitHub Action</a> annotates the PR and fails it on findings. Elsewhere, one command.</p>
+        <ul class="facts">
+          <li><b>Inline annotations</b> land on the exact class string, not in a log you have to go read.</li>
+          <li><b>Deterministic</b>: the bundled snapshot means no cold-boot Tailwind compile on every run.</li>
+          <li><b>Bounded</b>: the CLI starts a fresh Tailwind engine every 1,000 canonicalizations, so memory stays flat, and the GitHub Action stops at 10,000 per run.</li>
         </ul>
       </div>
-
-      <div class="code-window">
-        <div class="code-bar">
-          <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
-          <span class="code-filename">.github/workflows/normwind.yml</span>
-          <button class="copy-btn" id="copyBtn" type="button" aria-label="Copy the workflow to the clipboard">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M5 15V5a2 2 0 0 1 2-2h10" stroke="currentColor" stroke-width="1.7"/></svg>
-            <span id="copyLabel">Copy</span>
-          </button>
-        </div>
-        <pre class="code-body"><code id="ciCode"><span class="tok-key">name</span><span class="tok-punc">:</span> NormWind
+      <div>
+        <div class="sheet">
+          <div class="sheet-top">
+            <span>.github/workflows/normwind.yml</span>
+            <button class="copy" id="copyBtn" type="button" aria-label="Copy the workflow to the clipboard">Copy</button>
+          </div>
+          <pre tabindex="0"><code id="ciCode"><span class="tok-key">name</span><span class="tok-punc">:</span> NormWind
 
 <span class="tok-key">on</span><span class="tok-punc">:</span>
   <span class="tok-key">pull_request</span><span class="tok-punc">:</span>
@@ -860,33 +718,19 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
     <span class="tok-key">steps</span><span class="tok-punc">:</span>
       <span class="tok-punc">-</span> <span class="tok-key">uses</span><span class="tok-punc">:</span> actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 <span class="tok-com"># v7</span>
       <span class="tok-punc">-</span> <span class="tok-key">uses</span><span class="tok-punc">:</span> LunarWerxs/NormWind@v4</code></pre>
+        </div>
+        <div class="note-line"><b>normwind</b><code>src/components/Card.vue, line 42</code><span>Classnames 'px-4, py-4' could be replaced by the 'p-4' shorthand!</span></div>
       </div>
     </div>
   </section>
 
-  <hr class="divider">
-
-  <!-- ============ COMPARE ============ -->
   <section class="section" id="compare" aria-labelledby="compare-heading">
     <div class="container">
-      <div class="section-head">
-        <p class="eyebrow">// how it compares</p>
-        <h2 id="compare-heading">NormWind vs. the tools you already run.</h2>
+      <h2 id="compare-heading">NormWind vs. the tools you already run.</h2>
+      <div class="versus">
+        <div><h3>vs. <code>prettier-plugin-tailwindcss</code></h3><p>Sorts classes and trims duplicates, but does not merge <code>px-4 py-4</code> into <code>p-4</code>. Prettier orders, NormWind shortens.</p></div>
+        <div><h3>vs. <code>eslint-plugin-tailwindcss</code></h3><p>Its <code>enforces-shorthand</code> rule does the same merge, but needs ESLint and a <code>cssConfigPath</code>. NormWind is zero-config.</p></div>
       </div>
-
-      <div class="compare-grid">
-        <div class="card">
-          <div class="card-icon">P</div>
-          <h3>vs. <code>prettier-plugin-tailwindcss</code></h3>
-          <p>Sorts classes and trims duplicates, but does not merge <code class="cls">px-4 py-4</code> into <code class="cls">p-4</code>. Prettier orders, NormWind shortens.</p>
-        </div>
-        <div class="card deep">
-          <div class="card-icon">E</div>
-          <h3>vs. <code>eslint-plugin-tailwindcss</code></h3>
-          <p>Its <code class="cls">enforces-shorthand</code> rule does the same merge, but needs ESLint and a <code class="cls">cssConfigPath</code>. NormWind is zero-config.</p>
-        </div>
-      </div>
-
       <div class="cmp-wrap" tabindex="0" role="region" aria-label="NormWind feature comparison table">
         <table class="cmp-table">
           <thead>
@@ -923,44 +767,39 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
           </tbody>
         </table>
       </div>
+      <article aria-label="LunarWerx studio note">
+        <blockquote class="studio-note">"Every rewrite in NormWind comes directly from Tailwind's own canonicalizeCandidates engine and verified shorthand groups, and any merge whose compiled CSS differs is skipped."<cite>Michael Griswold, LunarWerx</cite></blockquote>
+      </article>
     </div>
   </section>
 
-  <hr class="divider">
-
-  <!-- ============ FAQ ============ -->
-  <section class="section" id="faq" aria-labelledby="faq-heading">
-    <div class="container">
-      <div class="section-head">
-        <p class="eyebrow">// faq</p>
-        <h2 id="faq-heading">Questions people ask before they install it.</h2>
-        <p>Short, direct answers pulled straight from the docs above.</p>
-      </div>
-
+  <section class="section band" id="faq" aria-labelledby="faq-heading">
+    <div class="container faq">
+      <h2 id="faq-heading">Questions people ask before they install it.</h2>
       <div class="faq-list">
-              <details class="faq-item">
+        <details class="faq-item">
         <summary>Is NormWind free?</summary>
-        <p class="faq-a">Yes. NormWind is free, open-source software released under the MIT License, not affiliated with Tailwind Labs. It ships as an npm package you can run directly with <code class="cls">npx @lunawerx/normwind</code>, with no rules file, no sort order, and no configuration required before you start.</p>
+        <p class="faq-a">Yes. NormWind is free, open-source software released under the MIT License, not affiliated with Tailwind Labs. It ships as an npm package you can run directly with <code>npx @lunawerx/normwind</code>, with no rules file, no sort order, and no configuration required before you start.</p>
       </details>
               <details class="faq-item">
         <summary>Does NormWind require any configuration?</summary>
-        <p class="faq-a">No. NormWind is zero-config: there is no rules file to write, no sort order to define, and no opinions imposed on your repository. Point it at a project with <code class="cls">npx @lunawerx/normwind</code> for an immediate audit, or narrow the scan to a folder or glob if you want.</p>
+        <p class="faq-a">No. NormWind is zero-config: there is no rules file to write, no sort order to define, and no opinions imposed on your repository. Point it at a project with <code>npx @lunawerx/normwind</code> for an immediate audit, or narrow the scan to a folder or glob if you want.</p>
       </details>
               <details class="faq-item">
         <summary>What does NormWind actually fix?</summary>
-        <p class="faq-a">NormWind collapses two kinds of Tailwind class-string noise: verbose utility combinations, such as <code class="cls">px-4 py-4</code> becoming <code class="cls">p-4</code>, and arbitrary values that already have a canonical named utility, such as <code class="cls">rounded-[24px]</code> becoming <code class="cls">rounded-3xl</code>. Every rewrite comes from Tailwind's own canonicalization engine, never a stylistic guess.</p>
+        <p class="faq-a">NormWind collapses two kinds of Tailwind class-string noise: verbose utility combinations, such as <code>px-4 py-4</code> becoming <code>p-4</code>, and arbitrary values that already have a canonical named utility, such as <code>rounded-[24px]</code> becoming <code>rounded-3xl</code>. Every rewrite comes from Tailwind's own canonicalization engine, never a stylistic guess.</p>
       </details>
               <details class="faq-item">
         <summary>Which file types does NormWind support?</summary>
-        <p class="faq-a">By default NormWind scans Vue, Svelte, Astro, HTML/HTM, JS, MJS, CJS, TS, JSX, TSX, MTS, and CTS files. The safe <code class="cls">--fix</code> mode covers every markup format (Vue, Svelte, Astro, HTML), while <code class="cls">--fixall</code> applies the same rewrites across the full JavaScript and TypeScript file set as well.</p>
+        <p class="faq-a">By default NormWind scans Vue, Svelte, Astro, HTML/HTM, JS, MJS, CJS, TS, JSX, TSX, MTS, and CTS files. The safe <code>--fix</code> mode covers every markup format (Vue, Svelte, Astro, HTML), while <code>--fixall</code> applies the same rewrites across the full JavaScript and TypeScript file set as well.</p>
       </details>
               <details class="faq-item">
         <summary>Does NormWind work with GitHub Actions or other CI systems?</summary>
-        <p class="faq-a">Yes. NormWind ships a first-party GitHub Action that annotates pull requests inline and fails the job when findings exist. On any other CI provider, running <code class="cls">npx @lunawerx/normwind --json</code> is enough, since the exit code already reports pass or fail and the JSON output is stable for a custom reporter.</p>
+        <p class="faq-a">Yes. NormWind ships a first-party GitHub Action that annotates pull requests inline and fails the job when findings exist. On any other CI provider, running <code>npx @lunawerx/normwind --json</code> is enough, since the exit code already reports pass or fail and the JSON output is stable for a custom reporter.</p>
       </details>
               <details class="faq-item">
         <summary>Can NormWind fix my code automatically, or does it just report issues?</summary>
-        <p class="faq-a">Both. Running <code class="cls">normwind</code> alone only audits and reports findings, exiting with code <code class="cls">1</code> if anything is found. Adding <code class="cls">--fix</code> safely rewrites markup files and re-runs the audit, while <code class="cls">--fixall</code> extends the same rewrites across the whole codebase. Pair either with <code class="cls">--dry-run</code> to preview changes without writing to disk.</p>
+        <p class="faq-a">Both. Running <code>normwind</code> alone only audits and reports findings, exiting with code <code>1</code> if anything is found. Adding <code>--fix</code> safely rewrites markup files and re-runs the audit, while <code>--fixall</code> extends the same rewrites across the whole codebase. Pair either with <code>--dry-run</code> to preview changes without writing to disk.</p>
       </details>
               <details class="faq-item">
         <summary>Does NormWind work offline?</summary>
@@ -968,26 +807,21 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
       </details>
               <details class="faq-item">
         <summary>How is NormWind different from Prettier or eslint-plugin-tailwindcss?</summary>
-        <p class="faq-a">They do different jobs. <code class="cls">prettier-plugin-tailwindcss</code> only reorders classes and trims exact duplicates, not <code class="cls">px-4 py-4</code> into <code class="cls">p-4</code>. <code class="cls">eslint-plugin-tailwindcss</code>'s <code class="cls">enforces-shorthand</code> rule does that same merge, but needs ESLint installed and a Tailwind CSS config path set. NormWind bundles the same shorthand data as a zero-config CLI and GitHub Action, no ESLint setup required.</p>
+        <p class="faq-a">They do different jobs. <code>prettier-plugin-tailwindcss</code> only reorders classes and trims exact duplicates, not <code>px-4 py-4</code> into <code>p-4</code>. <code>eslint-plugin-tailwindcss</code>'s <code>enforces-shorthand</code> rule does that same merge, but needs ESLint installed and a Tailwind CSS config path set. NormWind bundles the same shorthand data as a zero-config CLI and GitHub Action, no ESLint setup required.</p>
       </details>
       </div>
     </div>
   </section>
 
-  <!-- ============ FINAL CTA ============ -->
-  <section class="cta-final container">
-    <p class="eyebrow" style="justify-content:center;">// one command</p>
-    <h2>You don't have to install it to try it.</h2>
-    <p>Point it at the project and read the report. Nothing is written unless you ask for a fix.</p>
-    <div class="hero-actions">
-      <a class="btn btn-primary" href="https://www.npmjs.com/package/@lunawerx/normwind">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v13m0 0-4.5-4.5M12 16l4.5-4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 19.5h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        npx @lunawerx/normwind
-      </a>
-      <a class="btn btn-ghost" href="https://github.com/LunarWerxs/NormWind">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.15c-3.2.7-3.88-1.36-3.88-1.36-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.64 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.7 5.4-5.27 5.69.42.36.78 1.07.78 2.16v3.2c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
-        Read the docs
-      </a>
+  <section class="close" aria-labelledby="close-heading">
+    <div class="container">
+      <h2 id="close-heading">You don't have to install it to try it.</h2>
+      <p>Point it at the project and read the report. Nothing is written unless you ask for a fix.</p>
+      <div class="actions">
+        <button class="btn" type="button" data-copy="npx @lunawerx/normwind" aria-label="Copy the command npx @lunawerx/normwind"><span>npx @lunawerx/normwind</span></button>
+        <a class="quiet" href="https://www.npmjs.com/package/@lunawerx/normwind">Get it on npm</a>
+        <a class="quiet" href="https://github.com/LunarWerxs/NormWind">Read the docs</a>
+      </div>
     </div>
   </section>
 
@@ -1013,39 +847,312 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
       </ul>
     </div>
     <p class="footer-fleet">More from LunarWerx Studios: <a href="https://repoyeti.com">RepoYeti</a>, <a href="https://agenthydra.lunarwerx.com">AgentHydra</a>, <a href="https://sagethumbs.lunarwerx.com">SageThumbs</a>, <a href="https://quickdictate.lunarwerx.com">QuickDictate</a>, and <a href="https://rolodexter.lunarwerx.com">RoloDexter</a>.</p>
-    <p class="footer-meta">Free, open-source software. Not affiliated with Tailwind Labs. Last updated: <time datetime="2026-12-19">2026-12-19</time>.</p>
+    <p class="footer-meta">Free, open-source software. Not affiliated with Tailwind Labs. Last updated: <time datetime="2026-12-21">2026-12-21</time>. v4.1.2, Node 22.18+ or 24.11+.</p>
   </div>
 </footer>
 
+<script type="application/json" id="nw-samples">{"flex flex-col w-[100%] pl-6 pr-6 pt-4 pb-4 mt-[8px] mb-[8px] rounded-[24px] border-t border-b border-l border-r text-sm leading-6 overflow-x-hidden overflow-y-hidden":{"out":"flex flex-col w-full px-6 py-4 my-2 rounded-3xl border text-sm/6 overflow-hidden","steps":[["w-full",2,[2]],["px-6",3,[3,4]],["py-4",4,[5,6]],["my-2",5,[7,8]],["rounded-3xl",6,[9]],["border",7,[10,11,12,13]],["text-sm/6",8,[14,15]],["overflow-hidden",9,[16,17]]]},"fixed top-0 right-0 bottom-0 left-0 w-[100%] h-[100%] content-center justify-center p-[1rem] max-[64rem]:px-2 max-[64rem]:py-2":{"out":"fixed inset-0 size-full place-content-center p-4 max-lg:p-2","steps":[["inset-0",1,[1,2,3,4]],["size-full",2,[5,6]],["place-content-center",3,[7,8]],["p-4",4,[9]],["max-lg:p-2",5,[]]]},"inline-flex pl-[16px] pr-[16px] pt-[8px] pb-[8px] gap-x-2 gap-y-2 rounded-[8px] text-sm leading-5 !font-bold hover:pl-5 hover:pr-5":{"out":"inline-flex px-4 py-2 gap-2 rounded-lg text-sm/5 font-bold! hover:px-5","steps":[["px-4",1,[1,2]],["py-2",2,[3,4]],["gap-2",3,[5,6]],["rounded-lg",4,[7]],["text-sm/5",5,[8,9]],["font-bold!",6,[10]],["hover:px-5",7,[11,12]]]},"block w-[100%] overflow-hidden text-ellipsis whitespace-nowrap text-base leading-6 pt-[4px] pb-[4px]":{"out":"block w-full truncate text-base/6 py-1","steps":[["w-full",1,[1]],["truncate",2,[2,3,4]],["text-base/6",3,[5,6]],["py-1",4,[7,8]]]},"px-4 py-4":{"out":"p-4","steps":[["p-4",0,[0,1]]]},"pl-2 pr-2":{"out":"px-2","steps":[["px-2",0,[0,1]]]},"mt-3 mb-3":{"out":"my-3","steps":[["my-3",0,[0,1]]]},"w-6 h-6":{"out":"size-6","steps":[["size-6",0,[0,1]]]},"left-0 right-0":{"out":"inset-x-0","steps":[["inset-x-0",0,[0,1]]]},"content-center justify-center":{"out":"place-content-center","steps":[["place-content-center",0,[0,1]]]},"overflow-x-hidden overflow-y-hidden":{"out":"overflow-hidden","steps":[["overflow-hidden",0,[0,1]]]},"rounded-[24px]":{"out":"rounded-3xl","steps":[["rounded-3xl",0,[0]]]},"w-[100%]":{"out":"w-full","steps":[["w-full",0,[0]]]},"h-[1.5rem]":{"out":"h-6","steps":[["h-6",0,[0]]]},"p-[1rem]":{"out":"p-4","steps":[["p-4",0,[0]]]},"m-[8px]":{"out":"m-2","steps":[["m-2",0,[0]]]},"ml-2 mr-2 mx-8":{"out":"ml-2 mr-2 mx-8","steps":[]}}</script>
 <script>
-  (function(){
-    var btn = document.getElementById('copyBtn');
-    var label = document.getElementById('copyLabel');
-    var code = document.getElementById('ciCode');
-    if(!btn) return;
-    btn.addEventListener('click', function(){
-      var text = code.innerText;
-      function done(ok){
-        label.textContent = ok ? 'Copied' : 'Copy failed';
-        setTimeout(function(){ label.textContent = 'Copy'; }, 1800);
-      }
-      if(navigator.clipboard && navigator.clipboard.writeText){
-        navigator.clipboard.writeText(text).then(function(){ done(true); }, function(){ done(false); });
-      } else {
-        try {
-          var ta = document.createElement('textarea');
-          ta.value = text;
-          ta.style.position = 'fixed';
-          ta.style.opacity = '0';
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          document.body.removeChild(ta);
-          done(true);
-        } catch(e){ done(false); }
-      }
+(function () {
+  'use strict';
+  document.documentElement.classList.add('js');
+  var $ = function (id) { return document.getElementById(id); };
+  var still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var EASE = 'cubic-bezier(.2,.75,.2,1)';
+
+  /* ---- copying ---- */
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; });
+    }
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = document.execCommand('copy');
+      ta.remove();
+      return Promise.resolve(ok);
+    } catch (e) { return Promise.resolve(false); }
+  }
+  function copyFrom(button, label, text) {
+    var normal = label.dataset.normal || (label.dataset.normal = label.textContent);
+    if (label !== button) label.style.minWidth = label.offsetWidth + 'px';
+    copyText(text()).then(function (ok) {
+      label.textContent = ok ? 'Copied' : 'Copy failed';
+      clearTimeout(button.copyTimer);
+      button.copyTimer = setTimeout(function () { label.textContent = normal; }, 1800);
     });
-  })();
+  }
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () { copyFrom(b, b.querySelector('span'), function () { return b.dataset.copy; }); });
+  });
+  $('copyBtn').addEventListener('click', function () { copyFrom(this, this, function () { return $('ciCode').innerText; }); });
+
+  /* ---- scenes play once, when they come into view ---- */
+  var scenes = document.querySelectorAll('[data-scene]');
+  if ('IntersectionObserver' in window && !still.matches) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('seen'); io.unobserve(e.target); } });
+    }, { threshold: 0.3 });
+    scenes.forEach(function (s) { io.observe(s); });
+  } else scenes.forEach(function (s) { s.classList.add('seen'); });
+
+  /* ---- the demo ---- */
+  var samples = JSON.parse($('nw-samples').textContent);
+  var demo = $('demo'), input = $('nw-in'), out = $('nw-out'), note = $('nw-note'), saved = $('nw-saved');
+  var ruler = $('nw-ruler'), long = document.querySelector('h1 .long'), copy = $('nw-copy');
+  var picks = Array.prototype.slice.call(document.querySelectorAll('[data-pick]'));
+  var LIMIT = 20000, HINT = 'Pick a blue class to see why.';
+  var run = 0, result = '';
+
+  function words(s) { return s.trim().split(/\s+/).filter(Boolean); }
+  function count(n) { return n.toLocaleString('en-US'); }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function fit() { input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px'; }
+
+  function measure(from, to) {
+    var left = from ? to / from : 1;
+    ruler.style.setProperty('--from', Math.max(from, 10));
+    ruler.style.setProperty('--left', left);
+    long.style.setProperty('--stretch', (50 + 100 * Math.max(0, (Math.min(left, 1) - 0.4) / 0.6)).toFixed(1) + '%');
+    $('nw-from').textContent = count(from);
+    $('nw-to').textContent = count(to);
+  }
+  function word(text, step) {
+    var el = document.createElement(step ? 'button' : 'span');
+    el.textContent = text;
+    if (step) {
+      el.type = 'button';
+      el.setAttribute('aria-pressed', 'false');
+      var tell = function () {
+        out.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === el)); });
+        note.innerHTML = '';
+        var strong = document.createElement('strong');
+        strong.textContent = text;
+        note.append(strong, step.length ? ' replaced ' + step.join(' ') : ' is new');
+      };
+      el.addEventListener('click', tell);
+      el.addEventListener('focus', tell);
+      el.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') tell(); });
+    }
+    return el;
+  }
+  function lay(list, stepAt) {
+    out.className = 'out';
+    out.replaceChildren();
+    return list.map(function (t, i) { var el = word(t, stepAt && stepAt[i]); out.append(el, ' '); return el; });
+  }
+  function box(el, origin) { var r = el.getBoundingClientRect(); return { x: r.left - origin.left, y: r.top - origin.top, w: r.width }; }
+
+  function finish(text, answer, before, after, changes) {
+    var n = text.trim().length - answer.out.trim().length;
+    result = answer.out.trim();
+    copy.disabled = !result;
+    if (changes) {
+      saved.textContent = n > 0 ? count(n) + (n === 1 ? ' character saved' : ' characters saved') : 'Now in canonical form';
+      note.textContent = answer.steps ? before.length + ' classes became ' + after.length + '. ' + HINT : 'Only the class strings changed.';
+    } else {
+      saved.textContent = 'Nothing to shorten';
+      note.textContent = answer.known === 0 && answer.steps ? 'None of those are Tailwind classes, so it left them alone.'
+        : 'Already canonical, or not provably safe to merge, so it left this alone.';
+    }
+  }
+
+  async function show(text, answer) {
+    var me = ++run, before = words(text), after = words(answer.out), stepAt = {}, used = {}, from = [];
+    demo.removeAttribute('aria-busy');
+    if (!answer.steps) {                       // a whole snippet: show the code, mark what changed
+      var had = new Set(text.split(/[\s"'`]+/));
+      out.className = 'out code'; out.replaceChildren(); out.style.minHeight = '';
+      answer.out.trim().split(/([\s"'`]+)/).forEach(function (part, i) {
+        if (i % 2 || had.has(part)) { out.append(part); return; }
+        var m = document.createElement('mark'); m.textContent = part; out.append(m);
+      });
+      measure(text.trim().length, answer.out.trim().length);
+      finish(text, answer, before, after, answer.out !== text);
+      return;
+    }
+    answer.steps.forEach(function (s) {
+      stepAt[s[1]] = s[2].map(function (i) { used[i] = true; return before[i]; });
+      from[s[1]] = s[2];
+    });
+    // An unchanged class keeps the place it came from.
+    var next = 0;
+    after.forEach(function (t, j) {
+      if (stepAt[j]) return;
+      for (var i = next; i < before.length; i++) if (!used[i] && before[i] === t) { from[j] = [i]; used[i] = true; next = i + 1; return; }
+    });
+    var size = [words(text).join(' ').length, after.join(' ').length];
+
+    if (still.matches || !answer.steps.length || before.length > 120) {
+      lay(after, stepAt); measure(size[0], size[1]);
+      finish(text, answer, before, after, answer.steps.length > 0);
+      return;
+    }
+
+    var old = lay(before);
+    measure(size[0], size[0]);
+    saved.textContent = count(size[0]) + ' characters';
+    note.textContent = before.length + ' classes';
+    out.style.minHeight = ''; out.style.minHeight = out.offsetHeight + 'px';
+    await wait(620); if (me !== run) return;
+    answer.steps.forEach(function (s) { s[2].forEach(function (i) { old[i].classList.add('going'); }); });
+    await wait(480); if (me !== run) return;
+
+    var origin = out.getBoundingClientRect();
+    var was = old.map(function (el) { return box(el, origin); });
+    var now = lay(after, stepAt), merged = 0;
+    var is = now.map(function (el) { return box(el, origin); });
+    now.forEach(function (el, j) {
+      var sources = (from[j] || []).map(function (i) { return { text: before[i], at: was[i] }; });
+      if (!sources.length) return;
+      var a = sources[0].at, b = is[j], step = stepAt[j];
+      var delay = step ? 60 * merged++ : 0;
+      el.animate([{ transform: 'translate(' + (a.x - b.x) + 'px,' + (a.y - b.y) + 'px)', opacity: step ? 0 : 1 }, { transform: 'none', opacity: 1 }],
+        { duration: 760, delay: delay, easing: EASE, fill: 'backwards' });
+      if (!step) return;
+      sources.forEach(function (s) {
+        var g = document.createElement('span');
+        g.className = 'ghost'; g.textContent = s.text; g.setAttribute('aria-hidden', 'true');
+        g.style.left = s.at.x + 'px'; g.style.top = s.at.y + 'px';
+        out.append(g);
+        g.animate([{ transform: 'none', opacity: 1 }, { opacity: .9, offset: .45 }, { transform: 'translate(' + (b.x + b.w / 2 - s.at.x - s.at.w / 2) + 'px,' + (b.y - s.at.y) + 'px) scaleX(.35)', opacity: 0 }],
+          { duration: 560, delay: delay, easing: EASE, fill: 'both' }).onfinish = function () { g.remove(); };
+      });
+    });
+    measure(size[0], size[1]);
+    finish(text, answer, before, after, true);
+  }
+
+  /* The engine is Tailwind plus NormWind's fixer, in a worker so the page never stalls. It loads
+     only when it is likely to be needed; the samples above it already carry their answers. */
+  var worker = null, warm = false, asked = null, busy = false, watchdog = 0;
+  function engine() {
+    if (worker) return;
+    try { worker = new Worker('assets/normwind-worker.js'); } catch (e) { return fail(); }
+    worker.onmessage = function (e) {
+      var m = e.data;
+      if ('ready' in m) { if (!m.ready) fail(); return; }
+      if (m.warm) { warm = true; return; }
+      busy = false; clearTimeout(watchdog);
+      if (asked && asked.id !== m.id) return send();
+      if (!asked) return;
+      var text = asked.text; asked = null;
+      if (m.error) { trouble('NormWind could not read that. Paste a class list, or a complete snippet.'); return; }
+      show(text, { out: m.out, known: m.known, steps: m.steps && m.steps.map(function (s) { return [s.to, s.toIndex, s.fromIndex]; }) });
+    };
+    worker.onerror = fail;
+  }
+  function fail() {
+    if (worker) worker.terminate();
+    worker = null; warm = busy = false; clearTimeout(watchdog);
+    if (asked) { asked = null; trouble('The engine could not start in this browser. The samples still work, and npx @lunawerx/normwind does the same on your machine.'); }
+  }
+  function trouble(message) {
+    run++; demo.removeAttribute('aria-busy');
+    result = ''; copy.disabled = true;
+    lay(words(input.value)); out.classList.add('waiting');
+    measure(input.value.trim().length, input.value.trim().length);
+    saved.textContent = 'Not rewritten'; note.textContent = message;
+  }
+  function send() {
+    if (busy || !asked || !worker) return;
+    busy = true;
+    worker.postMessage(asked);
+    watchdog = setTimeout(fail, 60000);
+  }
+  var ids = 0;
+  function clean(text) {
+    var trimmed = text.trim();
+    asked = null;
+    if (!trimmed) {
+      run++; demo.removeAttribute('aria-busy'); result = ''; copy.disabled = true;
+      out.className = 'out waiting'; out.style.minHeight = '';
+      out.textContent = 'The short version lands here.';
+      measure(0, 0); saved.textContent = 'Ready when you are'; note.textContent = 'Paste a class list, or a whole snippet.';
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(samples, trimmed)) return show(trimmed, samples[trimmed]);
+    if (trimmed.length > LIMIT) return trouble('That is over ' + count(LIMIT) + ' characters. For whole files, run npx @lunawerx/normwind.');
+    var bare = /^class(?:Name)?\s*=\s*(["'])([\s\S]*)\1$/.exec(trimmed);
+    if (bare) trimmed = bare[2];
+    var mode = /<[a-zA-Z!]/.test(trimmed) ? (/className\s*=|=\{/.test(trimmed) ? 'jsx' : 'html') : 'classes';
+    run++; result = ''; copy.disabled = true;
+    asked = { id: ++ids, text: trimmed, mode: mode };
+    engine();
+    if (!worker) return;
+    demo.setAttribute('aria-busy', 'true');
+    if (!warm) {
+      lay(words(trimmed)); out.classList.add('waiting');
+      measure(trimmed.length, trimmed.length);
+      saved.textContent = "Starting Tailwind's engine"; note.textContent = 'In this tab, a few seconds, first time only.';
+    }
+    send();
+  }
+  function press(which) { picks.forEach(function (b) { b.setAttribute('aria-pressed', String(b === which)); }); }
+  function load(text, which) { press(which); input.value = text; fit(); clean(text); }
+
+  picks.forEach(function (b) {
+    b.addEventListener('click', function () {
+      load(b.dataset.pick, b);
+      if (!b.dataset.pick) { input.focus(); engine(); }
+    });
+  });
+  document.querySelectorAll('[data-try]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      demo.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' });
+      load(b.dataset.try, null);
+      input.focus({ preventScroll: true });
+    });
+  });
+  var typing = 0;
+  input.addEventListener('input', function () {
+    fit(); press(input.value.trim() ? null : picks[picks.length - 1]);
+    clearTimeout(typing);
+    typing = setTimeout(function () { clean(input.value); }, 380);
+  });
+  input.addEventListener('focus', engine);
+  demo.addEventListener('pointerenter', engine, { once: true });
+  copy.addEventListener('click', function () { copyFrom(copy, copy, function () { return result; }); });
+  window.addEventListener('resize', fit);
+  fit();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+
+  // First play: once the fonts are in, so the words are measured at their real widths.
+  if (still.matches) show(input.value.trim(), samples[input.value.trim()]);
+  else {
+    var start = function () { if (!run && input.value === input.defaultValue) show(input.value.trim(), samples[input.value.trim()]); };
+    Promise.race([document.fonts ? document.fonts.ready : wait(0), wait(1500)]).then(start);
+  }
+
+  /* ---- fix modes: what each flag did to one small sample project ---- */
+  var FILES = [['components/Card.vue', 3, 1], ['components/Nav.svelte', 2, 1], ['components/Button.tsx', 2, 0], ['Hero.astro', 1, 1]];
+  var found = function (n) { return n + (n === 1 ? ' finding' : ' findings'); };
+  var MODES = {
+    audit: ['npx @lunawerx/normwind', function (f) { return [found(f[1])]; }, 'exit 1'],
+    fix: ['npx @lunawerx/normwind --fix', function (f) { return f[2] ? ['rewritten', 'done'] : [found(f[1]) + ' left']; }, 'exit 1'],
+    fixall: ['npx @lunawerx/normwind --fixall', function () { return ['rewritten', 'done']; }, 'exit 0'],
+    dry: ['npx @lunawerx/normwind --fixall --dry-run', function () { return ['would rewrite']; }, 'nothing written'],
+    json: ['npx @lunawerx/normwind --json', null, 'exit 1'],
+    scope: ['npx @lunawerx/normwind src/components', function (f) { return f[0].indexOf('components/') ? ['not scanned', 'out-of-scope'] : [found(f[1])]; }, 'exit 1']
+  };
+  var modeButtons = Array.prototype.slice.call(document.querySelectorAll('[data-mode]'));
+  modeButtons.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var m = MODES[b.dataset.mode];
+      modeButtons.forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+      $('files-cmd').textContent = m[0];
+      $('files-end').textContent = m[2];
+      $('files-json').hidden = Boolean(m[1]);
+      $('files-list').hidden = !m[1];
+      if (m[1]) Array.prototype.forEach.call($('files-list').children, function (li, i) {
+        var s = m[1](FILES[i]);
+        li.className = s[1] || '';
+        li.lastElementChild.textContent = s[0];
+      });
+    });
+  });
+})();
 </script>
 
 <!-- LunarWerx Discord badge. Self-contained: no external request, no build step,
