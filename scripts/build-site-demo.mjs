@@ -145,7 +145,7 @@ const SAMPLES = [
     "block w-[100%] overflow-hidden text-ellipsis whitespace-nowrap text-base leading-6 pt-[4px] pb-[4px]",
     "px-4 py-4", "pl-2 pr-2", "mt-3 mb-3", "w-6 h-6", "left-0 right-0", "content-center justify-center", "overflow-x-hidden overflow-y-hidden",
     "rounded-[24px]", "w-[100%]", "h-[1.5rem]", "p-[1rem]", "m-[8px]",
-    "ml-2 mr-2 mx-8",
+    "ml-2 mr-2 mx-16",
 ];
 
 const built = await Bun.build({
