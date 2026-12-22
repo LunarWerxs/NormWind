@@ -166,8 +166,8 @@ figcaption,.cap{margin-top:14px;font-size:.875rem;line-height:1.5;color:var(--so
 .night h2,.night h3,.night b{color:#fff}
 .night .wrap{padding-top:72px}
 .play{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:56px;margin-top:44px;align-items:start}
-.beat{min-height:300px;padding-left:24px;border-left:3px solid #1F4A68;transition:border-color .25s,opacity .25s}
-.beat:last-child{min-height:220px}
+.beat{min-height:270px;padding-left:24px;border-left:3px solid #1F4A68;transition:border-color .25s,opacity .25s}
+.beat:last-child{min-height:350px}
 .beat h3 button{font-size:1.75rem;line-height:1.2;letter-spacing:-.018em;font-weight:700;text-align:left}
 .beat p{margin-top:10px;font-size:1.0625rem}
 .beat p code{color:#fff}
@@ -759,7 +759,7 @@ a.lw-parent:hover .lw-tip,a.lw-parent:focus-visible .lw-tip{opacity:1;visibility
         <div>
           <div class="beat on" data-step="audit"><h3><button type="button">See every finding</button></h3><p>By file, line and column. Nothing is installed in your project and nothing is written.</p><button class="cmd" type="button" data-copy="npx @lunawerx/normwind" aria-label="Copy npx @lunawerx/normwind"><span>npx @lunawerx/normwind</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10" stroke="currentColor" stroke-width="2"/></svg></button></div>
           <div class="beat" data-step="fixall"><h3><button type="button">Let it rewrite</button></h3><p>Then read the diff like any other change. Prefer to go slower? <code>--fix</code> touches markup files only.</p><button class="cmd" type="button" data-copy="npx @lunawerx/normwind --fixall" aria-label="Copy npx @lunawerx/normwind --fixall"><span>npx @lunawerx/normwind --fixall</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10" stroke="currentColor" stroke-width="2"/></svg></button></div>
-          <div class="beat" data-step="check"><h3><button type="button">Run it again</button></h3><p>Exit <code>0</code> is clean and <code>1</code> means findings. A run that broke is <code>2</code>, so it never passes for a clean repo.</p></div>
+          <div class="beat" data-step="check"><h3><button type="button">Run it again</button></h3><p>Exit <code>0</code> is clean and <code>1</code> means findings. A run that broke is <code>2</code>, so it never passes for a clean repo.</p><button class="cmd" type="button" data-copy="npx @lunawerx/normwind" aria-label="Copy npx @lunawerx/normwind"><span>npx @lunawerx/normwind</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10" stroke="currentColor" stroke-width="2"/></svg></button></div>
         </div>
         <div class="term" role="group" aria-label="What each command prints">
           <header><span>Terminal</span><span>Real output, normwind 4.1.2</span></header>
