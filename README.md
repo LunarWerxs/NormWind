@@ -1,38 +1,26 @@
-<div align="center">
+<a href="https://normwind.lunarwerx.com/"><img src="https://raw.githubusercontent.com/LunarWerxs/NormWind/main/assets/readme.webp" alt="NormWind: your Tailwind classes are too long. Eight classes become four" width="100%"></a>
 
-<a href="https://github.com/LunarWerxs/NormWind">
-  <img src="https://raw.githubusercontent.com/LunarWerxs/NormWind/main/assets/normwind-share-card.png" alt="NormWind: Normalize Tailwinds" width="880">
-</a>
+# NormWind
 
-<br/>
-<br/>
+A command line tool and GitHub Action that finds Tailwind CSS classes longer than they need to be and rewrites them. Nothing to set up.
 
-[![npm version](https://img.shields.io/npm/v/@lunawerx/normwind?style=flat-square&logo=npm&logoColor=white&label=npm&color=05b0dc&labelColor=0a0e17)](https://www.npmjs.com/package/@lunawerx/normwind)
-[![npm downloads](https://img.shields.io/npm/dm/@lunawerx/normwind?style=flat-square&label=downloads&color=0588bd&labelColor=0a0e17)](https://www.npmjs.com/package/@lunawerx/normwind)
-[![node](https://img.shields.io/node/v/@lunawerx/normwind?style=flat-square&label=node&color=04609f&labelColor=0a0e17)](https://nodejs.org)
-[![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-05b0dc?style=flat-square&logo=tailwindcss&logoColor=white&labelColor=0a0e17)](https://tailwindcss.com)
-[![license MIT](https://img.shields.io/badge/license-MIT-05b0dc?style=flat-square&labelColor=0a0e17)](https://opensource.org/licenses/MIT)
-[![Discord](https://img.shields.io/badge/Discord-join_the_community-5865F2?style=flat-square&logo=discord&logoColor=white&labelColor=0a0e17)](https://discord.gg/PsWpeNUzhk)
+**[Website](https://normwind.lunarwerx.com/)** · [npm](https://www.npmjs.com/package/@lunawerx/normwind) · [Use it in CI](#-in-ci) · [FAQ](#-faq)
 
-<strong>Normalize Tailwinds.</strong><br/>
-A zero-config CLI and GitHub Action that finds bloated Tailwind utility classes and rewrites them into their short, canonical form.
-
-**Free and MIT-licensed.** Website: [normwind.lunarwerx.com](https://normwind.lunarwerx.com/).
-
-</div>
-
----
-
-NormWind is a zero-config CLI and GitHub Action that audits Tailwind CSS class strings in Vue, Svelte, Astro, HTML, JavaScript, and TypeScript files, then rewrites verbose utility combinations and non-canonical arbitrary values into their shorter canonical form using Tailwind's own canonicalization engine, without imposing a rules file or sort order on the project.
-
-Tailwind codebases drift. Over time (especially with a dozen hands and a few AI assistants on the keyboard) class strings pile up combinations that are perfectly valid but noisier than they need to be. `px-4 py-4` where `p-4` would do. `rounded-[24px]` where `rounded-3xl` already exists. `w-6 h-6` instead of `size-6`.
-
-**NormWind** hunts those down. Point it at your project and it will either **tell you** what could be tightened, or **fix it for you**: safely, deterministically, and without forcing a formatter, a sort order, or any config on your repo.
+[![Stars](https://img.shields.io/github/stars/LunarWerxs/NormWind?color=f6b02e)](https://github.com/LunarWerxs/NormWind/stargazers) [![Discord](https://img.shields.io/badge/Discord-join_the_community-5865F2?logo=discord&logoColor=white)](https://discord.gg/PsWpeNUzhk)
 
 ```bash
-npx @lunawerx/normwind           # audit
-npx @lunawerx/normwind --fix      # audit, then safely rewrite
+npx @lunawerx/normwind           # show me
+npx @lunawerx/normwind --fix     # fix them
 ```
+
+## TL;DR
+
+- **Shorter, same result.** `px-4 py-4` becomes `p-4`, and `rounded-[24px]` becomes `rounded-3xl`.
+- **Uses Tailwind's own engine**, so it only writes classes Tailwind agrees with.
+- **Vue, Svelte, Astro, HTML, JavaScript and TypeScript.**
+- **Stops it coming back.** The GitHub Action marks long classes on a pull request.
+- **No config, no sort order, no opinions.**
+- **MIT licensed.**
 
 ## ✨ At a glance
 
@@ -50,17 +38,6 @@ NormWind collapses two kinds of noise: **verbose utility combinations** and **no
 | `h-[1.5rem]`                      | `h-6`              |
 
 Every rewrite is backed by Tailwind's **own** engine (more on that [below](#-why-you-can-trust-the-rewrites)); NormWind never guesses.
-
-## 🤔 Why you'd want it
-
-Reach for NormWind when you want:
-
-- 🧵 **Shorter class strings** that stay readable
-- 🎯 **Consistent shorthand** across a whole team
-- 🚫 **Fewer arbitrary values** when a named Tailwind token already exists
-- 🛡️ **CI enforcement** so utility bloat never lands on `main` again
-- 🩹 **Safe autofixes**: markup-first by default (Vue, Svelte, Astro, HTML), broader when you ask for it
-- 🌱 **Zero config**: no rules file, no plugins to register, no opinions imposed
 
 ## 📦 Install
 
@@ -105,6 +82,9 @@ npx @lunawerx/normwind "apps/web/**/*.{tsx,ts}"
 ```
 
 ## 🧠 What NormWind checks
+
+<details>
+<summary>Every rule</summary>
 
 ### Shorthand utility combinations
 
@@ -166,7 +146,12 @@ NormWind only audits and rewrites Tailwind CSS v4. If the scanned project's own 
 - **No lint or typecheck step by design.** The code is plain `.mjs` with no build step; correctness rests on the unit tests, the fixture harness, the precision gate and the regression gate (`npm test`). A `tsc --checkJs` pass is not planned.
 - **Merge safety is per string literal.** Sibling strings inside one `cn()` or `clsx()` call are not compared with each other. A conflict split across two strings is not caught unless you use `twMerge`.
 
+</details>
+
 ## 🎛️ CLI reference
+
+<details>
+<summary>Every option</summary>
 
 | Command                                                  | What it does |
 | -------------------------------------------------------- | ------------ |
@@ -186,14 +171,19 @@ NormWind only audits and rewrites Tailwind CSS v4. If the scanned project's own 
 | `normwind --check-canonical`                             | *(maintainers)* Fail if the generated canonical files are missing or stale. Same checkout-only rule. |
 | `normwind --cleanup-canonical-files`                     | *(maintainers)* Remove generated canonical files from `docs/reference`. Same checkout-only rule. |
 | `normwind --suggest-named-theme-vars --theme-css <path>` | *(opt-in)* Suggest replacing `utility-(--md-sys-color-x)` with your project's named theme class. Off by default. |
-| `normwind --theme-css <path>`                            | Judge every rewrite and merge-safety check by the project's own `@theme` block instead of Tailwind's default theme. See [Theme scales](#theme-scales). |
+| `normwind --theme-css <path>`                            | Judge every rewrite and merge-safety check by the project's own `@theme` block instead of Tailwind's default theme. See [Theme scales](#-theme-scales). |
 | `normwind -- <path>`                                     | End flag parsing, so a target that starts with a dash is treated as a pattern, not a flag. |
 | `normwind -h, --help`                                    | Print usage and exit `0`. |
 | `normwind -v, --version`                                 | Print the installed normwind version and exit `0`. |
 
 A switch flag (one that takes no value, such as `--fix`) given one (`--fix=false`) is refused with exit `2`. Before this, `--fix=false` turned fixing on.
 
+</details>
+
 ## 🧾 Output
+
+<details>
+<summary>What it prints</summary>
 
 Text output groups findings by file, readable at a glance:
 
@@ -232,7 +222,12 @@ JSON output is stable and CI-friendly:
 | `1`  | Audit findings exist, or canonical drift was detected. With `--baseline`: a file has more findings than its recorded count, a count dropped and the baseline was not lowered, or `--update-baseline` refused to raise a count. |
 | `2`  | Usage or runtime error (unknown flag, invalid `--reporter` value, missing `--theme-css` value, unreadable `--theme-css` path, missing or malformed `--baseline` file, a switch flag given a value such as `--fix=false`, etc.); a pattern matched no lintable files (the message names any file that was refused, as ignored or as an unsupported type; pass `--allow-empty` for `0` instead); `--fix`/`--fixall`/`--dry-run` was combined with `--check-canonical`, `--extract-canonical`, or `--cleanup-canonical-files`; `--dry-run` was passed without `--fix`/`--fixall`; `--fix`/`--fixall` was combined with `--diff-base`; a canonical-maintenance flag was run outside a NormWind checkout; the project's installed `tailwindcss` is not v4; `--diff-base` could not be read (not a git checkout, unknown ref) or was combined with a canonical-maintenance flag; **or** `--fix`/`--fixall` finished with one or more files skipped/failed (see the fix summary printed to stderr). |
 
+</details>
+
 ## 🔧 Fix modes
+
+<details>
+<summary>What it will and will not change</summary>
 
 ### `--fix`: the safe default
 
@@ -268,7 +263,12 @@ Add `--dry-run` to either `--fix` or `--fixall` to see which files would be rewr
 normwind --fix $(git diff --name-only origin/main)
 ```
 
+</details>
+
 ## 📁 File matching
+
+<details>
+<summary>Which files it reads</summary>
 
 By default NormWind scans:
 
@@ -381,7 +381,12 @@ The audit suggestion flag is intentionally still opt-in to preserve the existing
 
 </details>
 
+</details>
+
 ## 🗂️ The bundled canonical snapshot
+
+<details>
+<summary>Why the first run is fast</summary>
 
 NormWind ships a generated Tailwind canonical-replacement snapshot so your first run is fast and deterministic: no cold-boot compilation, and nothing generated is written into your project:
 
@@ -410,7 +415,12 @@ npm run canonical:extract   # regenerate
 npm run canonical:check     # verify (deterministic, CI-safe)
 ```
 
+</details>
+
 ## 🤖 In CI
+
+<details>
+<summary>The GitHub Action, and other ways to run it</summary>
 
 ### GitHub Action
 
@@ -499,7 +509,12 @@ In the GitHub Action, pass the committed file through the `baseline` input. The 
 
 `--diff-base` cannot be combined with `--fix` or `--fixall` (exit `2`); see [Fixing only changed files](#fixing-only-changed-files).
 
+</details>
+
 ## 🧰 What's in the box
+
+<details>
+<summary>The files in the package</summary>
 
 The npm package publishes only what `package.json` lists in `files`: the CLI, its runtime modules and vendored parser code, the canonical snapshot, and the docs that ship with it:
 
@@ -610,7 +625,55 @@ As of `eslint-plugin-tailwindcss` 4.x, that group table lives in NormWind's own 
 
 </details>
 
+</details>
+
+## 🔍 How it compares
+
+<details>
+<summary>Beside the Prettier and ESLint plugins</summary>
+
+NormWind sits next to two tools people already reach for when tidying Tailwind class strings, rather than replacing either:
+
+- **[`prettier-plugin-tailwindcss`](https://github.com/tailwindlabs/prettier-plugin-tailwindcss)** (Tailwind Labs' own Prettier plugin) sorts class names into Tailwind's recommended order. By its own documentation it does not merge shorthand combinations or rewrite arbitrary values. NormWind does the opposite job, and the two compose fine in the same project: let Prettier sort, let NormWind shorten.
+- **[`eslint-plugin-tailwindcss`](https://github.com/francoismassart/eslint-plugin-tailwindcss)**'s `enforces-shorthand` rule is an ESLint rule with its own autofix, and NormWind reuses its utility-group data (vendored, see "A note on Tailwind v4 & eslint-plugin-tailwindcss" above) rather than reimplementing it. But the rule runs inside an ESLint config, and under Tailwind v4 its config path can return only `separator` and `prefix`, which keeps it from resolving many utility families. NormWind runs standalone, as a CLI or GitHub Action, with no ESLint setup required, and also canonicalizes arbitrary values via Tailwind's own engine, which shorthand-focused linting doesn't cover.
+
+</details>
+
+## ❓ FAQ
+
+<details>
+<summary>Questions and answers</summary>
+
+**Is NormWind free?**
+Yes. NormWind is free, open-source software licensed under MIT. Install it with npm, or skip installation entirely and run it with npx. The GitHub Action is also free to use and requires no API token, no signup, and no paid tier; it's published on the GitHub Marketplace and the source is on GitHub.
+
+**Does it require any configuration?**
+No. NormWind is zero-config: there's no rules file to write, no sort order to choose, and no plugins to register. Point it at a project, a specific path, or a glob and it audits or fixes immediately. Optional flags like `--ignore`, `--theme-css`, or a `.normwindignore` file exist, but none are required to get started.
+
+**Does it modify my files automatically, or just report issues?**
+By default, running `normwind` only audits and reports findings; it never writes to disk unless you pass `--fix` or `--fixall`. `--fix` rewrites markup formats (Vue, Svelte, Astro, HTML) safely; `--fixall` extends that to JS/TS files too. Both write atomically and preserve file modes, but you should still run them from a clean, version-controlled working tree.
+
+**Is my code sent anywhere, or does it need an API key?**
+No. NormWind runs entirely against your local files and your project's installed Tailwind engine; it needs no API token or account. The GitHub Action bundles NormWind, Tailwind, and Babel itself, installs nothing on the runner, and strips inherited secrets from its scanner process, so it has no documented path to send code out during a scan.
+
+**What are the system requirements?**
+NormWind requires Node.js `^22.18.0` or `>=24.11.0`, per its `package.json` engines field (Node 22.0-22.17 and 24.0-24.10 fall in the gap). Node 20 was dropped on 2026-09-10, after it reached end-of-life on 2026-04-30 and stopped receiving security patches; the floor narrowed further on 2026-09-14 to match `@babel/parser` 8's own declared engines range. It works against Tailwind CSS v4 projects: full shorthand and arbitrary-value canonicalization on Tailwind 4.1 through 4.3, and shorthand-only auditing on 4.0, since that release doesn't expose the canonicalization API NormWind depends on for arbitrary values.
+
+**Does it support Tailwind CSS v3?**
+The repo documents support for Tailwind CSS v4 only, spanning 4.0 through the bundled 4.3.5. Arbitrary-value canonicalization relies on Tailwind's `designSystem.canonicalizeCandidates` engine, a v4 API. No v3 compatibility is documented in the README or changelog, so treat NormWind as a v4-only tool unless a future release states otherwise. If the scanned project's own installed `tailwindcss` is not v4, NormWind exits `2` with a one-line message and does not audit or rewrite it.
+
+**How is it different from `prettier-plugin-tailwindcss`?**
+Tailwind's own Prettier plugin sorts class names into a recommended order; by its own documentation it doesn't merge shorthand or touch arbitrary values. NormWind does the opposite job: it collapses verbose combinations like `px-4 py-4` into `p-4` and rewrites arbitrary values like `rounded-[24px]` into `rounded-3xl`. The two tools solve different problems and can be used together.
+
+**What happens if a rewrite might change my page's rendered CSS?**
+NormWind skips it. Before merging classes like `ml-2 mr-2` into `mx-2`, it compiles both the before and after class lists through Tailwind's own engine and compares the resulting CSS declarations. If another utility in the same group (say, an existing `mx-8`) would change which value wins, the merge is skipped rather than applied blind.
+
+</details>
+
 ## 📜 Changelog
+
+<details>
+<summary>Every release</summary>
 
 <details>
 <summary><strong>v4.1.2</strong>: 2026-12-16 · Holistic audit fixes (NW-01 through NW-07)</summary>
@@ -907,38 +970,20 @@ Initial public release. Shorthand auditor and autofixer for Tailwind CSS utility
 
 </details>
 
-## 🔍 How it compares
+</details>
 
-NormWind sits next to two tools people already reach for when tidying Tailwind class strings, rather than replacing either:
+## What NormWind is
 
-- **[`prettier-plugin-tailwindcss`](https://github.com/tailwindlabs/prettier-plugin-tailwindcss)** (Tailwind Labs' own Prettier plugin) sorts class names into Tailwind's recommended order. By its own documentation it does not merge shorthand combinations or rewrite arbitrary values. NormWind does the opposite job, and the two compose fine in the same project: let Prettier sort, let NormWind shorten.
-- **[`eslint-plugin-tailwindcss`](https://github.com/francoismassart/eslint-plugin-tailwindcss)**'s `enforces-shorthand` rule is an ESLint rule with its own autofix, and NormWind reuses its utility-group data (vendored, see "A note on Tailwind v4 & eslint-plugin-tailwindcss" above) rather than reimplementing it. But the rule runs inside an ESLint config, and under Tailwind v4 its config path can return only `separator` and `prefix`, which keeps it from resolving many utility families. NormWind runs standalone, as a CLI or GitHub Action, with no ESLint setup required, and also canonicalizes arbitrary values via Tailwind's own engine, which shorthand-focused linting doesn't cover.
+<details>
+<summary>The longer description</summary>
 
-## ❓ FAQ
+NormWind is a zero-config CLI and GitHub Action that audits Tailwind CSS class strings in Vue, Svelte, Astro, HTML, JavaScript, and TypeScript files, then rewrites verbose utility combinations and non-canonical arbitrary values into their shorter canonical form using Tailwind's own canonicalization engine, without imposing a rules file or sort order on the project.
 
-**Is NormWind free?**
-Yes. NormWind is free, open-source software licensed under MIT. Install it with npm, or skip installation entirely and run it with npx. The GitHub Action is also free to use and requires no API token, no signup, and no paid tier; it's published on the GitHub Marketplace and the source is on GitHub.
+Tailwind codebases drift. Over time (especially with a dozen hands and a few AI assistants on the keyboard) class strings pile up combinations that are perfectly valid but noisier than they need to be. `px-4 py-4` where `p-4` would do. `rounded-[24px]` where `rounded-3xl` already exists. `w-6 h-6` instead of `size-6`.
 
-**Does it require any configuration?**
-No. NormWind is zero-config: there's no rules file to write, no sort order to choose, and no plugins to register. Point it at a project, a specific path, or a glob and it audits or fixes immediately. Optional flags like `--ignore`, `--theme-css`, or a `.normwindignore` file exist, but none are required to get started.
+NormWind is made by [LunarWerx Studios](https://lunarwerx.com), an independent software studio.
 
-**Does it modify my files automatically, or just report issues?**
-By default, running `normwind` only audits and reports findings; it never writes to disk unless you pass `--fix` or `--fixall`. `--fix` rewrites markup formats (Vue, Svelte, Astro, HTML) safely; `--fixall` extends that to JS/TS files too. Both write atomically and preserve file modes, but you should still run them from a clean, version-controlled working tree.
-
-**Is my code sent anywhere, or does it need an API key?**
-No. NormWind runs entirely against your local files and your project's installed Tailwind engine; it needs no API token or account. The GitHub Action bundles NormWind, Tailwind, and Babel itself, installs nothing on the runner, and strips inherited secrets from its scanner process, so it has no documented path to send code out during a scan.
-
-**What are the system requirements?**
-NormWind requires Node.js `^22.18.0` or `>=24.11.0`, per its `package.json` engines field (Node 22.0-22.17 and 24.0-24.10 fall in the gap). Node 20 was dropped on 2026-09-10, after it reached end-of-life on 2026-04-30 and stopped receiving security patches; the floor narrowed further on 2026-09-14 to match `@babel/parser` 8's own declared engines range. It works against Tailwind CSS v4 projects: full shorthand and arbitrary-value canonicalization on Tailwind 4.1 through 4.3, and shorthand-only auditing on 4.0, since that release doesn't expose the canonicalization API NormWind depends on for arbitrary values.
-
-**Does it support Tailwind CSS v3?**
-The repo documents support for Tailwind CSS v4 only, spanning 4.0 through the bundled 4.3.5. Arbitrary-value canonicalization relies on Tailwind's `designSystem.canonicalizeCandidates` engine, a v4 API. No v3 compatibility is documented in the README or changelog, so treat NormWind as a v4-only tool unless a future release states otherwise. If the scanned project's own installed `tailwindcss` is not v4, NormWind exits `2` with a one-line message and does not audit or rewrite it.
-
-**How is it different from `prettier-plugin-tailwindcss`?**
-Tailwind's own Prettier plugin sorts class names into a recommended order; by its own documentation it doesn't merge shorthand or touch arbitrary values. NormWind does the opposite job: it collapses verbose combinations like `px-4 py-4` into `p-4` and rewrites arbitrary values like `rounded-[24px]` into `rounded-3xl`. The two tools solve different problems and can be used together.
-
-**What happens if a rewrite might change my page's rendered CSS?**
-NormWind skips it. Before merging classes like `ml-2 mr-2` into `mx-2`, it compiles both the before and after class lists through Tailwind's own engine and compares the resulting CSS declarations. If another utility in the same group (say, an existing `mx-8`) would change which value wins, the merge is skipped rather than applied blind.
+</details>
 
 ## 📄 License
 
