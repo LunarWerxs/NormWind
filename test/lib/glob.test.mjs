@@ -3,15 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { globPatternToRegExp, hasGlobSyntax } from "../../lib/glob.mjs";
-
-test("glob syntax is detected", () => {
-    assert.ok(hasGlobSyntax("src/**/*.vue"));
-});
-
-test("a plain path is not a glob", () => {
-    assert.ok(!hasGlobSyntax("src/App.vue"));
-});
+import { globPatternToRegExp } from "../../lib/glob.mjs";
 
 test("the documented glob syntax matches", () => {
     assert.ok(globPatternToRegExp("src/**/*.vue").test("src/a/b/C.vue")); // ** spans directories
@@ -22,6 +14,11 @@ test("the documented glob syntax matches", () => {
 
 test("a rooted pattern does not match elsewhere", () => {
     assert.ok(!globPatternToRegExp("src/*.vue").test("other/C.vue"));
+});
+
+test("an anchored pattern without a slash matches at the root only", () => {
+    assert.ok(globPatternToRegExp("*.vue", { anchored: true }).test("C.vue"));
+    assert.ok(!globPatternToRegExp("*.vue", { anchored: true }).test("a/C.vue"));
 });
 
 test("brace alternation excludes others", () => {

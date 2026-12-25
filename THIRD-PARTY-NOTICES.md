@@ -1,18 +1,13 @@
 # Third-party notices
 
-NormWind is MIT licensed (see `LICENSE`). This file lists source code vendored
-into the repository from other MIT-licensed projects, as distinct from the
-npm dependencies declared in `package.json`.
+NormWind is MIT licensed (see `LICENSE`). This file lists data and code taken
+from other MIT-licensed projects, as distinct from the npm dependencies declared
+in `package.json`.
 
-## `lib/vendor/tailwind-classname-groups.mjs`
+## The family table in `lib/shorthand-families.mjs`
 
-Copied from [`eslint-plugin-tailwindcss`](https://github.com/francoismassart/eslint-plugin-tailwindcss)
-v3.18.3's `lib/config/groups.js` (the Tailwind CSS utility-classname group
-table `lib/shorthand-families.mjs` derives its shorthand-family data from).
-`eslint-plugin-tailwindcss` 4.x replaced that static table with a live
-Tailwind-engine query and no longer ships or exports an equivalent, so this
-is a one-time snapshot rather than something a version bump can update -
-see the header comment in the vendored file for details.
+Derived from [`eslint-plugin-tailwindcss`](https://github.com/francoismassart/eslint-plugin-tailwindcss)
+v3.18.3's `lib/config/groups.js`, its Tailwind CSS utility group table.
 
 MIT License
 

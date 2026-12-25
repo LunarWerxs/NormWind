@@ -3,6 +3,7 @@
 // The CLI itself: discover files, run the two-pass scan over them, report.
 // Every rule, cache and rewrite it drives lives in ../lib.
 
+import { realpathSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -30,15 +31,17 @@ import {
     resolvePendingMergeChecks,
 } from "../lib/merge-safety.mjs";
 import { buildSarifReport } from "../lib/sarif.mjs";
-import { useProjectThemeCss } from "../lib/design-system.mjs";
-import { MAX_SCANNED_FILE_BYTES } from "../lib/scan-config.mjs";
+import { loadTailwind, useProjectThemeCss } from "../lib/design-system.mjs";
+import { MAX_SCANNED_FILE_BYTES, oversizedFileReason } from "../lib/scan-config.mjs";
 import {
     detectComplexEquivalences,
     detectFamilyShorthand,
+    groupMergeCandidates,
     maybePushFinding,
     toRelative,
 } from "../lib/shorthand.mjs";
 import { buildLineStarts, indexToLineCol } from "../lib/text.mjs";
+import { prepareThemeGuard } from "../lib/theme-guard.mjs";
 import {
     buildThemeVarCacheKey,
     getActiveThemeCssHash,
@@ -135,10 +138,7 @@ async function scanFileForStaticShorthand(filePath, idx, state) {
             console.error(
                 `normwinds: skipping ${filePath} (${stats.size} bytes exceeds the ${MAX_SCANNED_FILE_BYTES}-byte scan limit)`,
             );
-            scanSkipped.push({
-                filePath,
-                reason: `exceeds ${MAX_SCANNED_FILE_BYTES}-byte scan limit (${stats.size} bytes)`,
-            });
+            scanSkipped.push({ filePath, reason: oversizedFileReason(stats.size) });
             fileContexts[idx] = null;
             return;
         }
@@ -246,8 +246,9 @@ function emitArbitraryTokenFindings(snippet, arbitraryRaws, lineStarts, { canoni
 }
 
 // Emit findings for one snippet's known-canonical/important-shorthand
-// tokens, and return the parsed Tailwind-utility tokens for the grouped
-// shorthand pass. Split out of processFileContextForStaticFindings's
+// tokens, and return every parsed token for the grouped shorthand pass: the
+// fixer weighs a merge against the whole class list, so the audit must too, or
+// it reports merges the fixer then refuses. Split out of processFileContextForStaticFindings's
 // per-snippet loop.
 function emitKnownCanonicalFindings(snippet, lineStarts, { relativePath, localFound, emittedArbitraryOffsets }) {
     const tokenRegex = /\S+/g;
@@ -256,15 +257,14 @@ function emitKnownCanonicalFindings(snippet, lineStarts, { relativePath, localFo
 
     while ((tokenMatch = tokenRegex.exec(snippet.value)) !== null) {
         const token = parseClassToken(tokenMatch[0]);
-        if (!isLikelyTailwindUtility(token)) {
-            continue;
-        }
-
         // Each token keeps its own position so a multi-token finding can sit
         // on the tokens it names (lib/shorthand.mjs locateSources).
         const offset = snippet.index + tokenMatch.index;
         const { line, column } = indexToLineCol(lineStarts, offset);
         parsedTokens.push({ ...token, line, column });
+        if (!isLikelyTailwindUtility(token)) {
+            continue;
+        }
 
         // v3 optimization: avoid the Tailwind canonicalizer for general
         // non-arbitrary tokens, but still report explicit known aliases.
@@ -290,15 +290,7 @@ function emitKnownCanonicalFindings(snippet, lineStarts, { relativePath, localFo
 // shorthand + composite equivalence audits over them. Split out of
 // processFileContextForStaticFindings's per-snippet loop.
 function emitGroupedShorthandFindings(snippet, parsedTokens, lineStarts, { relativePath, localFound, mergeSafety }) {
-    const grouped = new Map();
-    for (const token of parsedTokens) {
-        const key = `${token.variants}|${token.important ? "1" : "0"}`;
-        if (!grouped.has(key)) {
-            grouped.set(key, []);
-        }
-
-        grouped.get(key).push(token);
-    }
+    const grouped = groupMergeCandidates(parsedTokens, snippet.siblings);
 
     const snippetAnchor = indexToLineCol(lineStarts, snippet.index);
     detectFamilyShorthand(
@@ -420,6 +412,9 @@ async function collectStaticShorthandFindings(filePaths, { suggestNamedThemeVars
     if (cacheMisses.length > 0) {
         await getCanonicalizeCandidate();
         await warmCanonicalMemo(cacheMisses);
+    }
+    if (uniqueArbitraryRaws.size > 0) {
+        await prepareThemeGuard();
     }
 
     // Pre-warm theme-var replacements (opt-in). Only when at least one
@@ -635,12 +630,17 @@ function findDryRunError({ dryRun, fix }) {
     return null;
 }
 
-function findBaselineFlagError(maintenanceMode, { baselinePath, updateBaseline }) {
+function findBaselineFlagError(maintenanceMode, { baselinePath, dryRun, updateBaseline }) {
     if (maintenanceMode && (baselinePath || updateBaseline)) {
         return "normwinds: --baseline/--update-baseline cannot be combined with --check-canonical, --extract-canonical, or --cleanup-canonical-files.";
     }
     if (updateBaseline && !baselinePath) {
         return "normwinds: --update-baseline requires --baseline <file>.";
+    }
+    // A dry run promises to write nothing, and its counts are those of files
+    // that were not fixed after all.
+    if (updateBaseline && dryRun) {
+        return "normwinds: --update-baseline cannot be combined with --dry-run, which writes nothing to disk.";
     }
     return null;
 }
@@ -720,11 +720,12 @@ async function handleEarlyExit(options) {
 
 // Print the scan report in the requested format (sarif/json/text). Split out
 // of main's reporter if/else-if/else chain.
-function printScanReport(reporter, findings, lintedFiles, { diffGate = null, baseline = null, fixOptions = {} } = {}) {
+function printScanReport(reporter, findings, lintedFiles, { diffGate = null, baseline = null, complete = true, unmatchedTargets = [], fixOptions = {} } = {}) {
     if (reporter === "sarif") {
         console.log(JSON.stringify(buildSarifReport(findings, lintedFiles, {
             version: NORMWINDS_VERSION,
             ruleId: RULE_ID,
+            complete,
         }), null, 2));
     } else if (reporter === "json") {
         console.log(
@@ -740,6 +741,7 @@ function printScanReport(reporter, findings, lintedFiles, { diffGate = null, bas
                         : {}),
                     // Present only with --baseline, so the shape of a plain run is unchanged.
                     ...(baseline ? { baseline } : {}),
+                    ...(unmatchedTargets.length > 0 ? { unmatchedTargets } : {}),
                 },
                 null,
                 2,
@@ -839,6 +841,22 @@ function stopOnEmptyMatch(patterns, { files, refusedFiles }, allowEmpty) {
     return true;
 }
 
+const MAX_LISTED_TARGETS = 10;
+
+// Some targets named files and others did not. The scan goes on, but a renamed
+// folder in a CI step must not drop out of the audit without a word. Returns the
+// targets that contributed nothing.
+function warnUnmatchedTargets({ files, refusedFiles, unmatchedTargets }) {
+    const missed = files.length > 0 ? [...unmatchedTargets, ...refusedFiles] : [];
+    if (missed.length > 0) {
+        const more = missed.length > MAX_LISTED_TARGETS ? ` and ${missed.length - MAX_LISTED_TARGETS} more` : "";
+        console.error(
+            `normwinds: warning: matched no lintable files: ${missed.slice(0, MAX_LISTED_TARGETS).join(", ")}${more}`,
+        );
+    }
+    return missed;
+}
+
 // Apply --fix/--fixall and return how many files could not be written.
 // --diff-base is refused with a fix (findDiffBaseFlagError), so no finding
 // line read before the rewrite needs re-reading after it.
@@ -865,8 +883,25 @@ async function applyBaselineGate(findings, filePaths, scanIssues, { baselinePath
     return { findings: baselineResult.findings, summary: baselineResult.summary };
 }
 
+// Git names a file by its real path, while a scan may have reached it through a
+// link or a substituted drive, so both sides are compared as real paths.
+const realPathCache = new Map();
+function toRealPath(filePath) {
+    const absolutePath = path.resolve(process.cwd(), filePath);
+    if (!realPathCache.has(absolutePath)) {
+        let realPath = absolutePath;
+        try {
+            realPath = realpathSync.native(absolutePath);
+        } catch {
+            // Gone since the scan: its own path is the best answer left.
+        }
+        realPathCache.set(absolutePath, realPath);
+    }
+    return realPathCache.get(absolutePath);
+}
+
 function resolveFindingPath(finding) {
-    return path.resolve(process.cwd(), finding.filePath);
+    return toRealPath(finding.filePath);
 }
 
 // Changed-line gating runs after the baseline, which has to count every
@@ -880,7 +915,7 @@ function applyDiffGate(findings, changedLines, diffBase, filePaths) {
         changedLines,
         resolveFindingPath,
     );
-    const scannedPaths = filePaths.map((filePath) => path.resolve(process.cwd(), filePath));
+    const scannedPaths = filePaths.map(toRealPath);
     if (changedLines.size > 0 && countChangedFiles(changedLines, scannedPaths) === 0) {
         console.error(
             `normwinds: --diff-base ${diffBase}: git reports changed files, but none of the scanned files match them; check that the working directory path matches the repository path.`,
@@ -918,6 +953,10 @@ async function runAudit(parsedArgs) {
         changedLines = diff.changedLines;
     }
 
+    // Choose the engine up front: an unsupported Tailwind is refused before
+    // anything is read, and its version decides which class names exist.
+    loadTailwind();
+
     // The project theme judges every rewrite, so it is in place before the
     // caches (keyed by it) are read. The preflight already loaded it.
     if (themeCssPath) {
@@ -928,6 +967,7 @@ async function runAudit(parsedArgs) {
     if (stopOnEmptyMatch(patterns, targets, allowEmpty)) {
         return;
     }
+    const unmatchedTargets = warnUnmatchedTargets(targets);
     const filePaths = targets.files;
 
     const fixIssues = fix ? await runFixPass(filePaths, parsedArgs) : 0;
@@ -945,6 +985,8 @@ async function runAudit(parsedArgs) {
     printScanReport(reporter, findings, lintedFiles, {
         diffGate,
         baseline: baselined.summary,
+        complete: fixIssues + scanIssues === 0,
+        unmatchedTargets,
         fixOptions: { fix, fixAll: parsedArgs.fixAll, dryRun: parsedArgs.dryRun },
     });
 

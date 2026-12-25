@@ -92,10 +92,11 @@ function explain(design, before, after) {
         if (had.get(raw) > 0) { had.set(raw, had.get(raw) - 1); return; }
         const target = propsOf(raw);
         const from = removed.filter((r) => !r.used && scope(r.raw) === scope(raw) && propsOf(r.raw).size > 0 && [...propsOf(r.raw)].every((p) => target.has(p)));
-        // A renamed variant (max-[64rem]: to max-lg:) changes the scope, so match it on what it sets.
+        // A renamed variant (max-[64rem]: to max-lg:) changes the scope, so match it on what it sets:
+        // every class of one old scope that sets part of it.
         if (from.length === 0) {
-            const renamed = removed.find((r) => !r.used && [...propsOf(r.raw)].join() === [...target].join());
-            if (renamed) from.push(renamed);
+            const covered = removed.filter((r) => !r.used && propsOf(r.raw).size > 0 && [...propsOf(r.raw)].every((p) => target.has(p)));
+            from.push(...covered.filter((r) => scope(r.raw) === scope(covered[0].raw)));
         }
         from.forEach((r) => { r.used = true; });
         steps.push({ to: raw, toIndex: index, from: from.map((r) => r.raw), fromIndex: from.map((r) => r.index) });
@@ -110,7 +111,7 @@ async function clean({ mode, text }) {
     const quote = text.includes('"') ? "'" : '"';
     const head = "<div class=" + quote;
     files.set(name, mode === "classes" ? head + text + quote + "></div>" : text);
-    const report = await applyFixes([name], { fixAll: true });
+    const report = await applyFixes([name], { fixAll: true, quiet: true });
     const out = files.get(name);
     files.delete(name);
     if (report.failed || report.skipped) throw new Error("NormWind could not read that text.");
@@ -195,7 +196,10 @@ for (const text of SAMPLES) {
 }
 globalThis.Buffer = realBuffer;
 const page = join(ROOT, "docs/index.html");
-const html = readFileSync(page, "utf8");
+// The page names the version this bundle was built from.
+const named = /(NormWind )\d+\.\d+\.\d+('s own <code>--fix<\/code> code)/;
+const html = readFileSync(page, "utf8").replace(named, `$1${VERSION}$2`);
+if (!named.test(html)) throw new Error("docs/index.html no longer names the demo's version");
 const slot = /(<script type="application\/json" id="nw-samples">)[\s\S]*?(<\/script>)/;
 if (slot.test(html)) writeFileSync(page, html.replace(slot, (_, open, close) => open + JSON.stringify(answers) + close));
 else console.log("docs/index.html has no nw-samples slot; samples not written.");

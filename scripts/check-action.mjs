@@ -76,7 +76,7 @@ function parseOutputFile(text) {
     return outputs;
 }
 
-async function runAction({ files, outsideFiles = {}, inputs = {}, workspaceName = "workspace" }) {
+async function runAction({ files, outsideFiles = {}, inputs = {}, workspaceName = "workspace", prepare = null }) {
     const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "normwind-action-test-"));
     const workspace = path.join(tempRoot, workspaceName);
     const runnerTemp = path.join(tempRoot, "runner-temp");
@@ -96,6 +96,8 @@ async function runAction({ files, outsideFiles = {}, inputs = {}, workspaceName 
         await fs.mkdir(path.dirname(target), { recursive: true });
         await fs.writeFile(target, contents, "utf8");
     }
+
+    await prepare?.(workspace);
 
     const inputEnv = Object.fromEntries(
         Object.entries(inputs).map(([name, value]) => [`INPUT_${name.toUpperCase()}`, String(value)]),
@@ -717,6 +719,103 @@ addCheck("theme suggestions require a theme entry", async () => {
         assert(runResult.stdout.includes("requires"), runResult.stdout);
     } finally {
         await runResult.cleanup();
+    }
+});
+
+// A two-commit checkout: `main` holds an old finding, the branch adds a new one.
+async function commitOldAndNewFindings(workspace) {
+    const git = async (...args) => {
+        const result = await run("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "core.autocrlf=false", ...args], { cwd: workspace });
+        assert(result.exitCode === 0, `git ${args.join(" ")}: ${result.stderr}`);
+    };
+    await git("init", "-q", "-b", "main");
+    await git("add", ".");
+    await git("commit", "-qm", "base");
+    await git("checkout", "-q", "-b", "change");
+    const file = path.join(workspace, "src", "Page.vue");
+    await fs.writeFile(file, (await fs.readFile(file, "utf8")).replace("<!-- new -->", `<p class="mt-2 mb-2">New</p>`), "utf8");
+    await git("commit", "-qam", "change");
+}
+
+const OLD_FINDING_PAGE = `<template>\n  <div class="px-4 py-4">Old</div>\n  <!-- new -->\n</template>\n`;
+
+addCheck("changed-lines-only judges the lines since diff-base and nothing else", async () => {
+    const inputs = { "CHANGED-LINES-ONLY": "true", "DIFF-BASE": "main", "SARIF-FILE": "out.sarif" };
+    const gated = await runAction({ files: { "src/Page.vue": OLD_FINDING_PAGE }, inputs, prepare: commitOldAndNewFindings });
+    try {
+        assert(gated.exitCode === 1, `a finding on a changed line must fail: ${gated.stdout}`);
+        assert(gated.stdout.includes("my-2") && !/::(?:error|warning)[^\n]*p-4/.test(gated.stdout), `only the new finding is annotated: ${gated.stdout}`);
+        const sarif = JSON.parse(await fs.readFile(path.join(gated.workspace, "out.sarif"), "utf8"));
+        assert(sarif.runs[0].results.length === 1, "SARIF must hold only the new finding");
+        assert(sarif.runs[0].invocations[0].executionSuccessful === true, "a complete run is a successful one");
+    } finally {
+        await gated.cleanup();
+    }
+    const unchanged = await runAction({
+        files: { "src/Page.vue": OLD_FINDING_PAGE.replace("<!-- new -->", "") },
+        inputs,
+        prepare: async (workspace) => {
+            await commitOldAndNewFindings(workspace).catch(() => {});
+        },
+    });
+    try {
+        assert(unchanged.exitCode === 0, `an old finding alone must pass: ${unchanged.stdout}`);
+    } finally {
+        await unchanged.cleanup();
+    }
+});
+
+addCheck("changed-lines-only with an unknown diff-base fails instead of passing", async () => {
+    const result = await runAction({
+        files: { "src/Page.vue": OLD_FINDING_PAGE },
+        inputs: { "CHANGED-LINES-ONLY": "true", "DIFF-BASE": "no-such-ref" },
+        prepare: commitOldAndNewFindings,
+    });
+    try {
+        assert(result.exitCode === 1 && result.outputs.result === "error", result.stdout);
+    } finally {
+        await result.cleanup();
+    }
+});
+
+addCheck("a Tailwind v3 project is refused, an open range is not", async () => {
+    const withRange = (range) => runAction({
+        files: { "src/Clean.vue": CLEAN_SOURCE, "package.json": JSON.stringify({ devDependencies: { tailwindcss: range } }) },
+    });
+    const [v3, open, older] = await Promise.all([withRange("^3.4.0"), withRange(">=3"), withRange("4.0.9")]);
+    try {
+        assert(older.exitCode === 0 && /::warning::[^\n]*uses Tailwind 4\.0\.9/.test(older.stdout), older.stdout);
+        assert(v3.exitCode === 1 && v3.stdout.includes("supports Tailwind CSS v4 only"), v3.stdout);
+        assert(open.exitCode === 0, open.stdout);
+    } finally {
+        await Promise.all([v3.cleanup(), open.cleanup(), older.cleanup()]);
+    }
+});
+
+addCheck("a pattern that matches nothing and an unnamed theme are shown as warnings", async () => {
+    const result = await runAction({
+        files: { "src/Clean.vue": `<template><i class="rounded-[8px]" /></template>`, "app.css": "@theme { --radius-lg: 10px; }" },
+        inputs: { PATTERNS: "src\nrenamed-folder" },
+    });
+    try {
+        assert(result.exitCode === 0, result.stdout);
+        assert(/::warning::[^\n]*matched no lintable files: renamed-folder/.test(result.stdout), result.stdout);
+        assert(/::warning::[^\n]*app\.css changes Tailwind/.test(result.stdout), result.stdout);
+    } finally {
+        await result.cleanup();
+    }
+});
+
+addCheck("SARIF of an incomplete scan is not marked successful", async () => {
+    const result = await runAction({
+        files: { "src/Bad.vue": FINDING_SOURCE, "src/big.js": `const a = "x";${" ".repeat(5.3e6)}` },
+        inputs: { "SARIF-FILE": "out.sarif" },
+    });
+    try {
+        const sarif = JSON.parse(await fs.readFile(path.join(result.workspace, "out.sarif"), "utf8"));
+        assert(sarif.runs[0].invocations[0].executionSuccessful === false, JSON.stringify(sarif.runs[0].invocations));
+    } finally {
+        await result.cleanup();
     }
 });
 

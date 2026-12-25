@@ -1,5 +1,5 @@
 // WHY: Tailwind's own collapse (lib/engine-collapse.mjs) adds shorthand merges
-// on top of the vendored eslint-plugin-tailwindcss table. These tests pin the
+// on top of the family table. These tests pin the
 // seam between the two against the real bundled engine:
 // - contract: for the merges the table has always made, the engine proposes the
 //   same shorthand from the same sources (a Tailwind upgrade that stops
@@ -16,7 +16,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CANONICAL_MEMO } from "../../lib/canonical-cache.mjs";
-import { buildCollapseKey, computeCollapseMerges, engineSupportsCollapse } from "../../lib/engine-collapse.mjs";
+import { CSS_LONGHAND_EXPANSIONS } from "../../lib/css.mjs";
+import { buildCollapseKey, computeCollapseMerges, engineSupportsCollapse, mayCollapse } from "../../lib/engine-collapse.mjs";
 import { detectFamilyShorthand, mergeFixFamilyShorthand } from "../../lib/shorthand.mjs";
 import { parseClassToken } from "../../lib/tokens.mjs";
 
@@ -37,7 +38,7 @@ before(async () => {
 
 // The table's answer for one class list: every shorthand target it reports.
 // No merge-safety probe, so the engine path answers only from memo entries a
-// test seeded; otherwise detectFamilyShorthand runs the vendored table alone.
+// test seeded; otherwise detectFamilyShorthand runs the family table alone.
 function tableTargets(classes) {
     const found = new Map();
     detectFamilyShorthand(new Map([["|0", classes.map(parseClassToken)]]), "x.html", 1, 1, found, null);
@@ -61,7 +62,7 @@ test("the bundled Tailwind supports the collapse option", () => {
 });
 
 for (const classes of TABLE_PARITY_CASES) {
-    test(`engine collapse matches the vendored table: ${classes.join(" ")}`, () => {
+    test(`engine collapse matches the family table: ${classes.join(" ")}`, () => {
         const table = tableTargets(classes);
         assert.ok(table.length > 0, "the table itself reports a merge for this case");
         const { merges } = computeCollapseMerges(designSystem, classes);
@@ -167,4 +168,63 @@ test("NW-04: cssOf memoizes candidatesToCss per designSystem across repeated col
 
     computeCollapseMerges(countedSystem, ["px-4", "py-4"]);
     assert.strictEqual(calls, afterFirst, "expected repeated utilities to hit WeakMap cssOf cache");
+});
+
+// mayCollapse answers "nothing to fold" without asking the engine. Every pair
+// of utilities that could fold is put to the engine here, so a Tailwind upgrade
+// that learns a new fold fails this test instead of silently losing findings.
+//
+// A pair can only fold into a utility that sets exactly the properties the two
+// set together, or (`text-sm/6`) when both set a common one. Utilities are
+// grouped by the properties they set, and each pair of groups that qualifies is
+// asked with a few equal and unequal values.
+test("mayCollapse misses no pair the engine folds beyond the family table", () => {
+    const names = designSystem.getClassList().map(([name]) => name)
+        .filter((name) => !/-(?:\d*[1-9]50|[1-9]00)(?:\/|$)/.test(name));
+    const css = designSystem.candidatesToCss(names);
+    const groups = new Map();
+    names.forEach((name, index) => {
+        const properties = new Set();
+        for (const [, property] of (css[index] ?? "").replace(/@property[^{]*\{[^}]*\}/g, "").matchAll(/[{;]\s*([\w-]+):/g)) {
+            for (const longhand of CSS_LONGHAND_EXPANSIONS.get(property) ?? [property]) {
+                properties.add(longhand);
+            }
+        }
+        const key = [...properties].sort().join();
+        if (key && !groups.has(key)) {
+            groups.set(key, { properties, names: [] });
+        }
+        groups.get(key)?.names.push(name);
+    });
+    const suffixOf = (name) => name.slice(name.lastIndexOf("-") + 1);
+    const sampleNames = ({ names: all }) => [...new Set(["0", "2", "lg", "auto", "1/2", "full"]
+        .map((suffix) => all.find((name) => suffixOf(name) === suffix)).filter(Boolean).concat(all[0]))].slice(0, 3);
+
+    const missed = [];
+    let asked = 0;
+    const entries = [...groups.values()];
+    for (let a = 0; a < entries.length; a += 1) {
+        for (let b = a + 1; b < entries.length; b += 1) {
+            const [first, second] = [entries[a].properties, entries[b].properties];
+            const union = new Set([...first, ...second]);
+            const isWider = union.size > first.size && union.size > second.size;
+            const overlaps = union.size < first.size + second.size;
+            if (!isWider || !(overlaps || groups.has([...union].sort().join()))) {
+                continue;
+            }
+            for (const left of sampleNames(entries[a])) {
+                for (const right of sampleNames(entries[b])) {
+                    asked += 1;
+                    for (const { target, sources } of computeCollapseMerges(designSystem, [left, right]).merges ?? []) {
+                        const ownedByRule = /^(?:size|place-(?:content|items|self))-/.test(target) || tableTargets(sources).length > 0;
+                        if (!ownedByRule && !mayCollapse(sources)) {
+                            missed.push(`${sources.join(" ")} -> ${target}`);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert.ok(asked > 200, `only ${asked} pairs asked`);
+    assert.deepStrictEqual(missed, []);
 });

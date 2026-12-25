@@ -1047,7 +1047,7 @@ Run with --fix (or --fixall) to apply safe rewrites automatically.</pre>
       </details>
               <details class="faq-item">
         <summary>Where do the rewrites come from?</summary>
-        <p class="faq-a">Every "after" is something Tailwind itself considers equivalent to the "before". Shorthand groups come from a vendored copy of <code>eslint-plugin-tailwindcss</code>'s utility-group definitions, and canonical values from Tailwind's own <code>designSystem.canonicalizeCandidates</code>. It resolves the Tailwind install in the scanned project first, so fixes match the version that will actually build it. The bundled snapshot stays inside the package, so nothing is written into your repo. On Tailwind 4.0, which predates the canonicalization API, it still fixes shorthand groups and leaves arbitrary values alone.</p>
+        <p class="faq-a">Every "after" is something Tailwind itself considers equivalent to the "before". Shorthand groups come from a table derived from <code>eslint-plugin-tailwindcss</code>'s utility groups, and canonical values from Tailwind's own <code>designSystem.canonicalizeCandidates</code>. It resolves the Tailwind install in the scanned project first, so fixes match the version that will actually build it. The bundled snapshot stays inside the package, so nothing is written into your repo. On Tailwind 4.0, which predates the canonicalization API, it still fixes shorthand groups and leaves arbitrary values alone.</p>
       </details>
               <details class="faq-item">
         <summary>How heavy is it in CI?</summary>

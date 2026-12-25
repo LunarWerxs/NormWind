@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { partitionFindingsByChangedLines, readChangedLines } from "../lib/changed-lines.mjs";
 import { buildSarifReport } from "../lib/sarif.mjs";
+import { certainMajor, readProjectTailwind } from "./tailwind-version.mjs";
 
 const execFileAsync = promisify(execFile);
 const ACTION_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -182,16 +183,17 @@ export async function resolveSarifTarget(sarifFile, { workspace, workingDirector
 // which are relative to working-directory.
 const RULE_ID = "tailwindcss/enforces-shorthand";
 
-function buildSarifFromFindings(payload, findings) {
+function buildSarifFromFindings(payload, findings, complete) {
     return buildSarifReport(
         findings.map((finding) => ({
             filePath: finding.file,
             line: finding.line,
             column: finding.column,
+            endLine: finding.endLine,
             message: finding.message,
         })),
         payload.lintedFiles,
-        { version: payload.version, ruleId: typeof payload.ruleId === "string" ? payload.ruleId : RULE_ID },
+        { version: payload.version, ruleId: typeof payload.ruleId === "string" ? payload.ruleId : RULE_ID, complete },
     );
 }
 
@@ -273,6 +275,7 @@ function normalizeFinding(finding, { workspace, workingDirectory }) {
         file: annotationPath,
         line,
         column,
+        ...(Number.isInteger(finding?.endLine) && finding.endLine > line ? { endLine: finding.endLine } : {}),
         message: String(finding?.message ?? "Tailwind class can be normalized."),
     };
 }
@@ -286,7 +289,7 @@ export function escapeHtml(value) {
         .replaceAll("'", "&#39;");
 }
 
-export function scannerEnvironment(workspace) {
+export function scannerEnvironment(workspace, { tailwindVersion = "" } = {}) {
     const environment = {
         FORCE_COLOR: "0",
         NO_COLOR: "1",
@@ -294,6 +297,9 @@ export function scannerEnvironment(workspace) {
         NORMWIND_BUNDLED_TAILWIND_CSS: BUNDLED_TAILWIND_CSS,
         NORMWIND_DISABLE_DISK_CACHE: "1",
         NORMWIND_FORCE_BUNDLED_RUNTIME: "1",
+        // What the project installs: the scanner says so when that is older than
+        // the engine it judges with.
+        ...(tailwindVersion ? { NORMWIND_PROJECT_TAILWIND_VERSION: tailwindVersion } : {}),
     };
     const preservedKeys = new Set([
         "APPDATA",
@@ -313,11 +319,11 @@ export function scannerEnvironment(workspace) {
     return environment;
 }
 
-async function executeCli(args, workingDirectory, workspace) {
+async function executeCli(args, workingDirectory, workspace, scannerOptions) {
     try {
         const result = await execFileAsync(process.execPath, [CLI_PATH, ...args], {
             cwd: workingDirectory,
-            env: scannerEnvironment(workspace),
+            env: scannerEnvironment(workspace, scannerOptions),
             maxBuffer: MAX_BUFFER_BYTES,
             timeout: ACTION_TIMEOUT_MS,
             windowsHide: true,
@@ -343,6 +349,30 @@ async function executeCli(args, workingDirectory, workspace) {
         }
         throw error;
     }
+}
+
+// The scanner's notes (a target that matched nothing, a theme it was not told
+// about) go to stderr, which used to be shown only when the run failed.
+function relayScannerNotes(stderr) {
+    for (const line of String(stderr ?? "").split(/\r?\n/).filter((text) => text.trim())) {
+        if (/^normwinds: (?:warning|note):/.test(line)) {
+            core.warning(line.replace(/^normwinds: (?:warning|note):\s*/, "NormWind: "));
+        } else {
+            core.info(line);
+        }
+    }
+}
+
+// A v3 project judged by v4 rules gets suggestions for classes it does not have.
+async function resolveProjectTailwindVersion(context) {
+    const tailwind = await readProjectTailwind({ ...context, isInside });
+    const major = certainMajor(tailwind);
+    if (major !== null && major < 4) {
+        throw new Error(
+            `This project uses tailwindcss ${tailwind.version ?? tailwind.range}; NormWind supports Tailwind CSS v4 only and will not audit a v${major} project.`,
+        );
+    }
+    return tailwind?.version ?? "";
 }
 
 async function writeReport(payload) {
@@ -480,6 +510,8 @@ export async function runAction() {
             throw new Error('Input "suggest-named-theme-vars" requires "theme-css".');
         }
 
+        const tailwindVersion = await resolveProjectTailwindVersion({ workspace, workingDirectory });
+
         const args = [...patterns, "--json"];
         if (themeCss) {
             args.push("--theme-css", themeCss);
@@ -500,10 +532,11 @@ export async function runAction() {
         }
 
         core.info(`Running NormWind in ${workingDirectory}`);
-        const execution = await executeCli(args, workingDirectory, workspace);
+        const execution = await executeCli(args, workingDirectory, workspace, { tailwindVersion });
         if (execution.exitCode !== 0 && !String(execution.stdout).trim()) {
             throw new Error(conciseError(execution.stderr));
         }
+        relayScannerNotes(execution.stderr);
         const fullPayload = parseCliPayload(execution.stdout);
         const reportPath = await writeReport(fullPayload);
         let payload = fullPayload;
@@ -527,7 +560,7 @@ export async function runAction() {
 
         if (sarifFile) {
             await fs.mkdir(path.dirname(sarifFile), { recursive: true });
-            await fs.writeFile(sarifFile, `${JSON.stringify(buildSarifFromFindings(payload, findings), null, 2)}\n`, "utf8");
+            await fs.writeFile(sarifFile, `${JSON.stringify(buildSarifFromFindings(payload, findings, execution.exitCode !== 2), null, 2)}\n`, "utf8");
             core.setOutput("sarif-path", sarifFile);
         }
 

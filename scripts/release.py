@@ -25,10 +25,12 @@ What it does:
     3. Waits for the "Release" GitHub Actions workflow (triggered by the tag
        push) to publish to npm with --provenance, then verifies the new
        version is live on the registry. Pass --publish-locally to publish
-       from this machine instead (requires NODE_AUTH_TOKEN in .env).
+       from this machine instead (requires NODE_AUTH_TOKEN in .env); it stops
+       while that workflow run is still active.
     4. Only after npm has the version: creates the GitHub release via the API
        and moves the major Action alias (`v<major>`, used as
-       `LunarWerxs/NormWind@v4`) to this release commit.
+       `LunarWerxs/NormWind@v4`) to this release commit, unless the alias
+       already points at a newer version.
 
     Re-running with the same version after a failed step is safe: every step
     skips what already exists (bump, commit, tag, push, GitHub release).
@@ -72,18 +74,20 @@ def _major_version(version: str) -> str:
 
 # Where the site says which version npx installs. Nothing moved these on release, so the site
 # said v3.8.0 for weeks after 3.8.1 shipped; the bump now rewrites them with package.json.
-# Each spot is (file, pattern with a named `version` group, value for this release). Every spot
-# must match exactly once or the release stops. The Action alias spots take the major only,
+# Each spot is (file, pattern with a named `version` group, value for this release, how many
+# times it occurs). Every spot must match exactly that often or the release stops, so a page
+# edit that drops or adds an occurrence is noticed. The Action alias spots take the major only,
 # because users pin `LunarWerxs/NormWind@v4`, not a full version.
-SITE_VERSION_SPOTS: list[tuple[Path, re.Pattern[str], Callable[[str], str]]] = [
-    (ROOT / "docs" / "index.html", re.compile(r'"softwareVersion": "(?P<version>\d+\.\d+\.\d+)"'), _full_version),
-    (ROOT / "docs" / "index.html", re.compile(r"@lunawerx/normwind · v(?P<version>\d+\.\d+\.\d+) ·"), _full_version),
-    (ROOT / "docs" / "llms-full.txt", re.compile(r"\(current version (?P<version>\d+\.\d+\.\d+),"), _full_version),
-    (ROOT / "README.md", re.compile(r"LunarWerxs/NormWind@v(?P<version>\d+)(?![\d.])"), _major_version),
-    (ROOT / "docs" / "llms-full.txt", re.compile(r"LunarWerxs/NormWind@v(?P<version>\d+)(?![\d.])"), _major_version),
-    (ROOT / "docs" / "index.html", re.compile(r"LunarWerxs/NormWind@v(?P<version>\d+)(?![\d.])"), _major_version),
+SITE_VERSION_SPOTS: list[tuple[Path, re.Pattern[str], Callable[[str], str], int]] = [
+    (ROOT / "docs" / "index.html", re.compile(r'"softwareVersion": "(?P<version>\d+\.\d+\.\d+)"'), _full_version, 1),
+    (ROOT / "docs" / "index.html", re.compile(r"</time>\. v(?P<version>\d+\.\d+\.\d+), Node"), _full_version, 1),
+    (ROOT / "docs" / "index.md", re.compile(r"Current version: (?P<version>\d+\.\d+\.\d+)\."), _full_version, 1),
+    (ROOT / "docs" / "llms-full.txt", re.compile(r"\(current version (?P<version>\d+\.\d+\.\d+),"), _full_version, 1),
+    (ROOT / "README.md", re.compile(r"LunarWerxs/NormWind@v(?P<version>\d+)(?![\d.])"), _major_version, 1),
+    (ROOT / "docs" / "llms-full.txt", re.compile(r"LunarWerxs/NormWind@v(?P<version>\d+)(?![\d.])"), _major_version, 1),
+    (ROOT / "docs" / "index.html", re.compile(r"LunarWerxs/NormWind@v(?P<version>\d+)(?![\d.])"), _major_version, 2),
 ]
-SITE_VERSION_FILES = sorted({str(path.relative_to(ROOT).as_posix()) for path, _, _ in SITE_VERSION_SPOTS})
+SITE_VERSION_FILES = sorted({str(path.relative_to(ROOT).as_posix()) for path, *_ in SITE_VERSION_SPOTS})
 
 GITHUB_REPO = "LunarWerxs/NormWind"
 NPM_REGISTRY = "https://registry.npmjs.org/"
@@ -146,6 +150,11 @@ def release_notes_from_readme(new_version: str) -> str:
     tldr, detail = split_tldr(body, new_version)
 
     summary_html = match.group("summary").strip()
+    if re.search(r"\bunreleased\b", summary_html, re.IGNORECASE):
+        sys.exit(
+            f"README.md's v{new_version} changelog entry is still marked unreleased. "
+            "Put the release date there first."
+        )
     summary_text = html.unescape(re.sub(r"<[^>]+>", "", summary_html)).strip()
     # The changelog separator after </strong> has varied over time (em-dash,
     # then a colon once em-dashes were removed from the docs). Strip whichever
@@ -505,11 +514,14 @@ def rewrite_version_spot(text: str, pattern: re.Pattern[str], value: str) -> tup
 def sync_site_version(new_version: str) -> None:
     """Write `new_version` into every spot the site names the version; a spot that is gone fails loudly."""
     texts: dict[Path, str] = {}
-    for path, pattern, to_value in SITE_VERSION_SPOTS:
+    for path, pattern, to_value, expected in SITE_VERSION_SPOTS:
         text = texts.get(path) or path.read_text(encoding="utf-8")
         text, hits = rewrite_version_spot(text, pattern, to_value(new_version))
-        if hits != 1:
-            sys.exit(f"{path.relative_to(ROOT)}: expected one version spot for {pattern.pattern!r}, found {hits}")
+        if hits != expected:
+            sys.exit(
+                f"{path.relative_to(ROOT)}: expected {expected} version spot(s) for "
+                f"{pattern.pattern!r}, found {hits}"
+            )
         texts[path] = text
     for path, text in texts.items():
         path.write_text(text, encoding="utf-8", newline="")
@@ -629,6 +641,27 @@ def create_github_release(new_version: str, release_body: str, github_pat: str) 
     return url
 
 
+def _core_version(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.split(r"[-+]", version)[0].split("."))
+
+
+def _version_at_origin_ref(ref: str, sha: str, github_pat: str) -> str:
+    """The package.json version of the commit origin has at `ref`. The commit is fetched
+    first: this clone may be behind, or hold a stale local copy of a moving tag."""
+    run(["git", "fetch", "origin", ref, "--quiet"], env_extra=_git_auth_env(github_pat))
+    # Not run(): that would echo the whole package.json to the console.
+    result = subprocess.run(
+        ["git", "show", f"{sha}:package.json"],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    if result.returncode != 0:
+        sys.exit(f"Cannot read package.json at {ref} ({sha[:12]}): {result.stderr.strip()}")
+    return json.loads(result.stdout)["version"]
+
+
 def move_major_alias(new_version: str, github_pat: str) -> None:
     """Point the moving Action tag `v<major>` (what `uses: LunarWerxs/NormWind@v4`
     resolves to) at this release commit and push it. The Release workflow only
@@ -641,10 +674,21 @@ def move_major_alias(new_version: str, github_pat: str) -> None:
     # The release tag's commit, not HEAD: a finishing re-run can happen after main
     # has moved on, and the alias must never carry unreleased work.
     target = run(["git", "rev-list", "-n", "1", f"v{new_version}"])
-    run(["git", "tag", "-f", alias, target])
-    if _remote_ref_sha(f"refs/tags/{alias}", github_pat) == target:
+    current = _remote_ref_sha(f"refs/tags/{alias}", github_pat)
+    if current == target:
+        run(["git", "tag", "-f", alias, target])
         print(f"  {alias} already points at {target[:12]} on origin; nothing to push.")
         return
+    if current:
+        # Finishing an older release must not send every `@v<major>` user back to it.
+        current_version = _version_at_origin_ref(f"refs/tags/{alias}", current, github_pat)
+        if _core_version(current_version) > _core_version(new_version):
+            print(
+                f"  {alias} was left alone: it points at {current_version}, which is newer "
+                f"than {new_version}."
+            )
+            return
+    run(["git", "tag", "-f", alias, target])
     run(
         ["git", "push", "origin", f"refs/tags/{alias}", "--force"],
         env_extra=_git_auth_env(github_pat),
@@ -693,25 +737,74 @@ def npm_has_version(new_version: str) -> bool:
     return new_version in (packument.get("versions") or {})
 
 
+def release_workflow_runs(tag: str, github_pat: str) -> list[dict]:
+    """The "Release" workflow runs for this tag name, newest first. A tag that was deleted
+    and re-created keeps the runs of its earlier commit, so callers compare `head_sha`."""
+    listing = github_api(
+        "GET",
+        f"/repos/{GITHUB_REPO}/actions/runs?event=push&branch={tag}&per_page=50",
+        None,
+        github_pat,
+    )
+    runs = [r for r in (listing or {}).get("workflow_runs", []) if r.get("name") == "Release"]
+    return sorted(runs, key=lambda r: r.get("run_number", 0), reverse=True)
+
+
+# How long a just-pushed tag is given to show its workflow run before local publishing
+# concludes that none is coming (Actions disabled or down).
+RUN_APPEARS_ATTEMPTS = 12
+RUN_APPEARS_INTERVAL = 5
+
+
+def local_publish_needed(new_version: str, github_pat: str) -> bool:
+    """For --publish-locally: the tag push also starts the publishing workflow, so only
+    publish from here once that run can no longer publish. A local win of that race ships
+    the version without provenance. False when npm already has the version."""
+    step("3/4  Check the tag's Release workflow before publishing locally")
+    tag = f"v{new_version}"
+    sha = run(["git", "rev-list", "-n", "1", tag])
+    for attempt in range(RUN_APPEARS_ATTEMPTS):
+        runs = release_workflow_runs(tag, github_pat)
+        if any(r.get("head_sha") == sha for r in runs):
+            break
+        if attempt < RUN_APPEARS_ATTEMPTS - 1:
+            time.sleep(RUN_APPEARS_INTERVAL)
+
+    # Any commit's run counts here: an older one for this tag name could still publish.
+    active = [r for r in runs if r.get("status") != "completed"]
+    if active:
+        sys.exit(
+            f"The Release workflow is still {active[0].get('status')} for {tag}: "
+            f"{active[0].get('html_url')}\n"
+            "Not publishing from this machine while it can still publish. Wait for it to "
+            "finish (or cancel it in the Actions UI), then re-run this command."
+        )
+    if npm_has_version(new_version):
+        print(f"  {new_version} is already on npm; nothing to publish from here.")
+        return False
+    succeeded = [r for r in runs if r.get("head_sha") == sha and r.get("conclusion") == "success"]
+    if succeeded:
+        sys.exit(
+            f"The Release workflow already succeeded for {tag}: {succeeded[0].get('html_url')}\n"
+            "The registry may not list the version yet. Re-run without --publish-locally."
+        )
+    return True
+
+
 def await_actions_publish(new_version: str, github_pat: str) -> None:
     """Wait for the tag-triggered "Release" workflow to publish to npm, then
     confirm the version is actually live on the registry."""
     step("4/4  Await GitHub Actions npm publish")
     tag = f"v{new_version}"
+    sha = run(["git", "rev-list", "-n", "1", tag])
     deadline = time.time() + 15 * 60
     run_id = None
     last_status = None
 
     while time.time() < deadline:
         if run_id is None:
-            listing = github_api(
-                "GET",
-                f"/repos/{GITHUB_REPO}/actions/runs?event=push&branch={tag}&per_page=10",
-                None,
-                github_pat,
-            )
-            for candidate in listing.get("workflow_runs", []):
-                if candidate.get("name") == "Release":
+            for candidate in release_workflow_runs(tag, github_pat):
+                if candidate.get("head_sha") == sha:
                     run_id = candidate["id"]
                     print(f"  Found workflow run: {candidate['html_url']}")
                     break
@@ -742,7 +835,7 @@ def await_actions_publish(new_version: str, github_pat: str) -> None:
         sys.exit(
             f"Timed out waiting for the Release workflow on tag {tag}. "
             f"Check https://github.com/{GITHUB_REPO}/actions and re-run it, or "
-            f"use --publish-locally."
+            f"cancel it and use --publish-locally."
         )
 
     # Confirm registry visibility (propagation is usually seconds).
@@ -921,7 +1014,8 @@ def main() -> None:
 
     git_commit_tag_push(new_version, commit_message, github_pat)
     if args.publish_locally:
-        npm_publish(new_version, npm_token)
+        if local_publish_needed(new_version, github_pat):
+            npm_publish(new_version, npm_token)
     else:
         await_actions_publish(new_version, github_pat)
 

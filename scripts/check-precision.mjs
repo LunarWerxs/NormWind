@@ -23,12 +23,15 @@
  *               a false positive (it changed the markup wrongly) and as a
  *               miss. A 'keep' case that changes at all is a false positive.
  *
+ * On top of the floors, a single 'keep' case that --fixall changes fails the
+ * gate: the ratios would absorb one, and it is markup broken on disk.
+ *
  * Modes:
  *   --json       emit a machine-readable summary to stdout.
  *
  * Exit codes:
- *   0 -> every metric is within its floor
- *   1 -> at least one metric crossed its floor
+ *   0 -> every metric is within its floor and no 'keep' case was rewritten
+ *   1 -> at least one metric crossed its floor, or a 'keep' case was rewritten
  *   2 -> harness failure (bad corpus, CLI error, unparseable output)
  */
 
@@ -79,6 +82,14 @@ export function gateFailures(pass, metrics, floors = FLOORS) {
         }
     }
     return failures;
+}
+
+// The floors are averages, so one rule that rewrites something it must leave
+// alone can hide among the correct cases. Each one is its own failure.
+export function keepRewriteFailures(cases, rewritten) {
+    return cases
+        .filter((entry) => entry.label === "keep" && rewritten.get(entry.id) !== normalizeClassList(entry.class))
+        .map((entry) => `rewrite ${entry.id}: labelled keep but rewritten "${normalizeClassList(entry.class)}" -> "${rewritten.get(entry.id)}"`);
 }
 
 function formatRatio(value) {
@@ -256,12 +267,16 @@ async function main() {
     }
 
     const detection = scoreDetection(cases, await detectFlaggedCases(cases));
-    const rewrite = scoreRewrite(cases, await rewriteCases(cases));
+    const rewritten = await rewriteCases(cases);
+    const rewrite = scoreRewrite(cases, rewritten);
     const passes = [
         { name: "detection", ...detection, metrics: scoreConfusion(detection.counts) },
         { name: "rewrite", ...rewrite, metrics: scoreConfusion(rewrite.counts) },
     ];
-    const failures = passes.flatMap((pass) => gateFailures(pass.name, pass.metrics));
+    const failures = [
+        ...passes.flatMap((pass) => gateFailures(pass.name, pass.metrics)),
+        ...keepRewriteFailures(cases, rewritten),
+    ];
 
     if (json) {
         console.log(JSON.stringify({ floors: FLOORS, cases: cases.length, passes, failures }, null, 2));

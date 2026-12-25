@@ -19,7 +19,6 @@
   "files": [
     "bin/normwind.mjs",
     "lib/*.mjs",
-    "lib/vendor/*.mjs",
     "docs/reference/canonical-replacements.json",
     "docs/reference/canonical-replacements.md",
     "README.md",

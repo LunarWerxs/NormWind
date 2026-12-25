@@ -27,15 +27,16 @@ a local one-off check and as CI enforcement so utility bloat never lands on `mai
 
 ## Why the rewrites can be trusted
 
-- Shorthand groups come from a vendored copy of `eslint-plugin-tailwindcss` v3.18.3's
+- Shorthand groups come from a small table derived from `eslint-plugin-tailwindcss` v3.18.3's
   utility-group definitions. `eslint-plugin-tailwindcss` is not a dependency.
 - Canonical values come from Tailwind's own `designSystem.canonicalizeCandidates` engine.
 - NormWind resolves the Tailwind install inside the scanned project first, so fixes match
   the version that will actually build it. If that install is not Tailwind v4, NormWind
   exits 2 and does not audit or rewrite the project.
 - Canonicalization and merge safety use Tailwind's default theme unless `--theme-css <file>`
-  is given. With it, the project's own `@theme` drives canonicalization too. Without it, a
-  project that redefines theme scales can get suggestions that assume the default scale.
+  is given. With it, the project's own `@theme` drives canonicalization too. Without it,
+  rewrites that depend on a default value the project's CSS redefines are left out, and a
+  note names the file to pass.
 - A merge is applied only when it cannot change the rendered CSS: if another utility in the
   same class list targets the same property at a different value, NormWind resolves the
   before/after class lists through Tailwind's own engine and skips the merge if the

@@ -81,9 +81,9 @@ addCheck("package metadata", async () => {
     assert(pkg.bin?.normwinds === "bin/normwind.mjs", "normwinds alias mapping is missing");
     assert(pkg.dependencies?.["@babel/parser"], "@babel/parser dependency is missing");
     assert(pkg.dependencies?.tailwindcss, "tailwindcss dependency is missing");
-    // The shorthand group table is vendored (lib/vendor/, THIRD-PARTY-NOTICES.md);
-    // nothing imports the plugin, and its ESLint peer would ride into every install.
-    assert(!pkg.dependencies?.["eslint-plugin-tailwindcss"], "eslint-plugin-tailwindcss must not be a runtime dependency; the table it supplied is vendored");
+    // The shorthand family table is NormWind's own (lib/shorthand-families.mjs);
+    // nothing imports the plugin its data came from, and its ESLint peer would ride into every install.
+    assert(!pkg.dependencies?.["eslint-plugin-tailwindcss"], "eslint-plugin-tailwindcss must not be a runtime dependency; its table is not imported");
     assert(!pkg.dependencies?.eslint, "eslint must not be a runtime dependency");
     assert(pkg.files.includes("bin/normwind.mjs"), "published files must include bin/normwind.mjs explicitly");
     assert(pkg.files.includes("lib/*.mjs"), "published files must include lib/*.mjs; bin/normwind.mjs imports from it at runtime");
@@ -103,18 +103,43 @@ addCheck("workflow and release hardening", async () => {
         "utf8",
     );
     const releaseScript = await fs.readFile(path.join(REPO_ROOT, "scripts", "release.py"), "utf8");
-    const workflowText = `${ci}\n${releaseWorkflow}`;
-    const actionRefs = [...workflowText.matchAll(/uses:\s+[^@\s]+@([^\s#]+)/g)].map((match) => match[1]);
-    assert(actionRefs.length > 0, "workflows contain no action references");
-    assert(
-        actionRefs.every((ref) => /^[0-9a-f]{40}$/.test(ref)),
-        `every action must be pinned to a full commit SHA: ${actionRefs.join(", ")}`,
-    );
+    // Comments are dropped first so that prose about an action or an install
+    // is never mistaken for one.
+    const stripComments = (text) => text.replace(/(^|[ \t])#.*$/gm, "$1");
+    // Every workflow file, so a new one cannot bring in an unpinned action.
+    // A local `./` action is this repository at this commit: nothing to pin.
+    const workflowDir = path.join(REPO_ROOT, ".github", "workflows");
+    let actionRefCount = 0;
+    const unpinned = [];
+    for (const file of (await fs.readdir(workflowDir)).filter((f) => /\.ya?ml$/.test(f))) {
+        const text = stripComments(await fs.readFile(path.join(workflowDir, file), "utf8"));
+        for (const [, ref] of text.matchAll(/(?:^|[\s{,])uses:\s*["']?([^\s"',}]+)/gm)) {
+            actionRefCount += 1;
+            if (!ref.startsWith("./") && !/@[0-9a-f]{40}$/.test(ref)) {
+                unpinned.push(`${file}: ${ref}`);
+            }
+        }
+    }
+    assert(actionRefCount > 0, "workflows contain no action references");
+    assert(unpinned.length === 0, `every action must be pinned to a full commit SHA: ${unpinned.join(", ")}`);
     assert(/permissions:\s*\n\s+contents:\s+read/.test(ci), "CI must explicitly use read-only contents permission");
     const copyBudget = await fs.readFile(path.join(REPO_ROOT, ".github", "workflows", "copy-budget.yml"), "utf8");
     assert(/^permissions:\s*\n\s+contents:\s+read/m.test(copyBudget), "copy-budget workflow must declare read-only contents permission");
-    const publishJob = releaseWorkflow.slice(releaseWorkflow.indexOf("publish:"));
-    assert(!/run:\s*npm (ci|install)/.test(publishJob), "the publish job holds id-token: write and must not install dependencies");
+    // Line by line over the whole job, so an install inside a `run: |` block
+    // counts as much as a one-line step. Backslash continuations are joined.
+    const publishJob = /^  publish:[ \t]*\r?\n(?:(?:    .*|[ \t]*(?:#.*)?)(?:\r?\n|$))*/m.exec(releaseWorkflow)?.[0];
+    assert(publishJob, "release.yml has no publish job to check");
+    const installCommand = /\b(?:npm|pnpm|bun|yarn)(?:\.cmd)?(?:\s+-\S+)*\s+(?:ci|i|it|install|add|install-test|install-ci-test)(?![\w-])/;
+    // `yarn` with no subcommand installs too.
+    const bareYarn = /(?:^\s*(?:-\s+)?(?:run:\s*)?|&&|\|\||;)\s*yarn(?:\s+-\S+)*\s*(?:$|&&|\|\||;)/;
+    const installs = stripComments(publishJob)
+        .replace(/\\\r?\n\s*/g, " ")
+        .split(/\r?\n/)
+        .filter((line) => installCommand.test(line) || bareYarn.test(line));
+    assert(
+        installs.length === 0,
+        `the publish job holds id-token: write and must not install dependencies: ${installs.join(" | ").trim()}`,
+    );
     assert(!releaseScript.includes("remote set-url"), "release script must not persist a PAT in the origin URL");
     assert(!releaseScript.includes('"--tags"'), "release script must not push unrelated local tags");
     assert(releaseScript.includes('"--atomic"'), "release script should push main and the release tag atomically");
@@ -488,13 +513,18 @@ addCheck("--theme-css judges canonicalization and refuses non-v4 Tailwind", asyn
     // so rounded-[8px] must NOT become rounded-lg once the theme is given.
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "normwind-theme-canon-"));
     try {
-        await fs.writeFile(path.join(dir, "theme.css"), `@theme {\n  --radius-lg: 10px;\n}\n`, "utf8");
         await fs.writeFile(path.join(dir, "A.vue"), `<template><div class="rounded-[8px]"></div></template>\n`, "utf8");
         const defaultTheme = await run(NODE_BIN, [NORMWIND_BIN, "A.vue", "--json"], { cwd: dir });
         assert(
             parseCliJson(defaultTheme.stdout).findings.some((finding) => finding.message.includes("'rounded-lg'")),
             `default theme should map rounded-[8px] to rounded-lg: ${defaultTheme.stdout}`,
         );
+        // With the theme on disk but not passed, the rewrite is unproven: it is
+        // left out and the run says which file to pass.
+        await fs.writeFile(path.join(dir, "theme.css"), `@theme {\n  --radius-lg: 10px;\n}\n`, "utf8");
+        const unnamedTheme = await run(NODE_BIN, [NORMWIND_BIN, "A.vue", "--json"], { cwd: dir });
+        assert(parseCliJson(unnamedTheme.stdout).findingCount === 0, `rounded-lg is 10px in this project: ${unnamedTheme.stdout}`);
+        assert(unnamedTheme.stderr.includes("--theme-css theme.css"), `the run must name the theme file to pass: ${unnamedTheme.stderr}`);
         const projectTheme = await run(NODE_BIN, [NORMWIND_BIN, "A.vue", "--theme-css", "theme.css", "--json"], { cwd: dir });
         assert(
             !parseCliJson(projectTheme.stdout).findings.some((finding) => finding.message.includes("'rounded-lg'")),
@@ -1189,6 +1219,7 @@ addCheck("packed tarball installs and runs as a consumer", async () => {
     // which is a different resolution root than what `npm i -g` produces.
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "normwind-consumer-"));
     let packedTarball = null;
+    let repoTarball = null;
     const npm = (args) => (process.platform === "win32"
         ? run(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `npm ${args.join(" ")}`], { cwd: dir })
         : run("npm", args, { cwd: dir }));
@@ -1203,11 +1234,12 @@ addCheck("packed tarball installs and runs as a consumer", async () => {
         assert(packed.ok, `npm pack failed\n${packed.stdout}\n${packed.stderr}`);
         const tarball = packed.stdout.trim().split(/\r?\n/).filter(Boolean).pop();
         assert(tarball, "npm pack printed no tarball name");
+        repoTarball = path.join(REPO_ROOT, tarball);
         packedTarball = path.join(dir, tarball);
         // copy + unlink, not rename: the repo and the OS temp dir are routinely
         // on different volumes (EXDEV), which is the normal case on Windows.
-        await fs.copyFile(path.join(REPO_ROOT, tarball), packedTarball);
-        await fs.rm(path.join(REPO_ROOT, tarball), { force: true });
+        await fs.copyFile(repoTarball, packedTarball);
+        await fs.rm(repoTarball, { force: true });
 
         await fs.writeFile(
             path.join(dir, "package.json"),
@@ -1244,12 +1276,11 @@ STDERR: ${audit.stderr}`,
         assert(payload.findingCount === 1, `installed CLI reported ${payload.findingCount} findings, expected 1`);
         assert(payload.findings[0].message.includes("p-4"), "installed CLI produced the wrong suggestion");
     } finally {
-        // Never leave a tarball behind in the repo, even if the check threw
-        // between `npm pack` and the rename.
-        for (const entry of await fs.readdir(REPO_ROOT).catch(() => [])) {
-            if (entry.endsWith(".tgz")) {
-                await fs.rm(path.join(REPO_ROOT, entry), { force: true }).catch(() => {});
-            }
+        // Never leave our tarball behind in the repo, even if the check threw
+        // between `npm pack` and the move. Only ours: any other .tgz in the
+        // root belongs to whoever put it there.
+        if (repoTarball) {
+            await fs.rm(repoTarball, { force: true }).catch(() => {});
         }
         await rmrf(dir);
     }
@@ -1358,6 +1389,29 @@ addCheck("lockfiles agree on the whole resolved tree", async () => {
         + "told explicitly, e.g. `bun update <name>`, because `bun install` will not move a pin "
         + "that still satisfies its range.",
     );
+});
+
+// release.py only runs at release time, so without this a broken version pattern
+// or publish guard is first seen halfway through a release.
+addCheck("release script tests", async () => {
+    let python = null;
+    for (const candidate of ["python3", "python", "py"]) {
+        // A missing command throws; the Windows Store's `python3` stub exits non-zero.
+        const probe = await run(candidate, ["-c", "import sys; sys.exit(sys.version_info < (3, 9))"]).catch(() => null);
+        if (probe?.ok) {
+            python = candidate;
+            break;
+        }
+    }
+    if (!python) {
+        // CI must never go green without having run them.
+        assert(!process.env.CI, "no Python 3.9+ found (tried python3, python, py); the release script tests must run in CI");
+        console.log("  SKIPPED release script tests: no Python 3.9+ found (tried python3, python, py).");
+        return;
+    }
+    // -B: importing release.py must not leave a __pycache__ in scripts/.
+    const result = await run(python, ["-B", "-m", "unittest", "discover", "-s", path.join("test", "release")]);
+    assert(result.ok, `release script tests failed\n${result.stdout}\n${result.stderr}`);
 });
 
 addCheck("npm pack dry-run", async () => {

@@ -122,7 +122,7 @@ On Tailwind 4.3.4 and later it also names arbitrary breakpoint and container-que
 
 NormWind doesn't invent mappings:
 
-- **Shorthand merges** come from a vendored copy of [`eslint-plugin-tailwindcss`](https://github.com/francoismassart/eslint-plugin-tailwindcss) v3.18.3's Tailwind utility-group definitions (`lib/vendor/tailwind-classname-groups.mjs`). `eslint-plugin-tailwindcss` is no longer a dependency of NormWind, so it is not installed with it. When the engine supports it, from Tailwind itself: `designSystem.canonicalizeCandidates(classes, { collapse: true })` replaces a set with one utility only when the compiled CSS of the replacement matches the set's. Tailwind's collapse only adds merges the group table misses (such as `text-sm leading-6` -> `text-sm/6`); it never replaces or drops a merge the table finds (set `NORMWIND_DISABLE_ENGINE_COLLAPSE=1` to use the table alone).
+- **Shorthand merges** come from a small table of utility families (`lib/shorthand-families.mjs`), derived from [`eslint-plugin-tailwindcss`](https://github.com/francoismassart/eslint-plugin-tailwindcss) v3.18.3's group definitions. That plugin is not a dependency of NormWind, so it is not installed with it. When the engine supports it, merges also come from Tailwind itself: `designSystem.canonicalizeCandidates(classes, { collapse: true })` replaces a set with one utility only when the compiled CSS of the replacement matches the set's. Tailwind's collapse only adds merges the group table misses (such as `text-sm leading-6` -> `text-sm/6`); it never replaces or drops a merge the table finds (set `NORMWIND_DISABLE_ENGINE_COLLAPSE=1` to use the table alone).
 - **Canonical values** come from Tailwind's own `designSystem.canonicalizeCandidates` engine.
 - **A merge is only applied when it cannot change the rendered CSS.** Tailwind emits utilities in its own order (broad before narrow, and same-utility candidates sorted by value), not in authoring order. Collapsing `ml-2 mr-2` into `mx-2` when the same class list already has `mx-8` would hand the win to `mx-8` and silently change the margin. So whenever another utility in the same group targets the same property at a different value, NormWind resolves the before and after class lists through Tailwind's own engine and compares the resulting declarations; if they differ at all, the merge is skipped. Skipping costs a suggestion; applying would cost a silent visual regression.
 
@@ -133,7 +133,9 @@ This is deliberately conservative: an unusual class list can keep a merge NormWi
 Canonicalization and merge-safety are judged against Tailwind's **default** theme unless you pass `--theme-css <file>`. The file is your entry CSS with the `@theme` block.
 
 - **With `--theme-css`**, your own theme drives canonicalization too. With `--radius-lg: 10px` in the theme, `rounded-[10px]` becomes `rounded-lg`, and `rounded-[8px]` is left alone. The shipped snapshot is skipped for that run, and answers come from the live Tailwind engine.
-- **Without `--theme-css`**, a project that redefines theme scales can get suggestions that assume the default scale. Pass `--theme-css` when your theme changes the scales.
+- **Without `--theme-css`**, NormWind looks through the project's `.css` files for `@theme` blocks. Where one changes a default value (`--radius-lg: 10px`), rewrites that depend on that value are left out, and a note on stderr names the file to pass.
+
+Real entry files work as they are. `@plugin` and `@config` are never run: NormWind names each one it skipped, and leaves alone class lists that depend on what it would have added. A prefix (`@import "tailwindcss" prefix(tw)`) is picked up from the file, and classes without it are then not treated as Tailwind's.
 
 An `@import` in the theme CSS that NormWind cannot follow (a bare package-style name, or `@import url(...)`) is not read. NormWind prints a one-time warning that names it, so you know that part of your theme is missing from the run.
 
@@ -163,7 +165,7 @@ NormWind only audits and rewrites Tailwind CSS v4. If the scanned project's own 
 | `normwind --diff-base <ref>`                             | Report, and exit `1` for, only findings on lines changed since the merge base of `<ref>` (e.g. `origin/main`), plus untracked files. Findings on other lines are counted on stderr, so an existing codebase can adopt the audit at full strictness. Cannot be combined with `--fix` or `--fixall` (exit `2`). |
 | `normwind --baseline <file>`                             | Adopt NormWind on a codebase that already has findings: only findings beyond each file's recorded count fail. See [Adopting on an existing codebase](#adopting-on-an-existing-codebase). |
 | `normwind --baseline <file> --update-baseline`           | Write the current per-file counts to the baseline. Creates it once; afterwards it only lowers or removes counts. |
-| `normwind --fix`                                         | Apply safe fixes across every markup format (Vue, Svelte, Astro, HTML), then re-run the audit. |
+| `normwind --fix`                                         | Apply safe fixes across every markup format (Vue, Svelte, Astro, HTML), then re-run the audit. Each rewritten file is named on stderr. |
 | `normwind --fixall`                                      | Apply broader fixes across every supported source type, including JS, MJS, CJS, TS, JSX, TSX, MTS, and CTS, then re-run the audit. |
 | `normwind --fix --dry-run` / `normwind --fixall --dry-run` | Show which files *would* be rewritten without writing anything to disk. |
 | `normwind --extract-canonical`                           | *(maintainers)* Extract canonical replacements in memory and print a summary. Runs only inside a NormWind checkout; exits `2` elsewhere. |
@@ -220,7 +222,7 @@ JSON output is stable and CI-friendly:
 | ---- | ------- |
 | `0`  | No findings, or a requested maintenance command completed successfully. |
 | `1`  | Audit findings exist, or canonical drift was detected. With `--baseline`: a file has more findings than its recorded count, a count dropped and the baseline was not lowered, or `--update-baseline` refused to raise a count. |
-| `2`  | Usage or runtime error (unknown flag, invalid `--reporter` value, missing `--theme-css` value, unreadable `--theme-css` path, missing or malformed `--baseline` file, a switch flag given a value such as `--fix=false`, etc.); a pattern matched no lintable files (the message names any file that was refused, as ignored or as an unsupported type; pass `--allow-empty` for `0` instead); `--fix`/`--fixall`/`--dry-run` was combined with `--check-canonical`, `--extract-canonical`, or `--cleanup-canonical-files`; `--dry-run` was passed without `--fix`/`--fixall`; `--fix`/`--fixall` was combined with `--diff-base`; a canonical-maintenance flag was run outside a NormWind checkout; the project's installed `tailwindcss` is not v4; `--diff-base` could not be read (not a git checkout, unknown ref) or was combined with a canonical-maintenance flag; **or** `--fix`/`--fixall` finished with one or more files skipped/failed (see the fix summary printed to stderr). |
+| `2`  | Usage or runtime error (unknown flag, invalid `--reporter` value, missing `--theme-css` value, unreadable `--theme-css` path, missing or malformed `--baseline` file, a switch flag given a value such as `--fix=false`, etc.); a pattern matched no lintable files (the message names any file that was refused, as ignored or as an unsupported type; pass `--allow-empty` for `0` instead); `--fix`/`--fixall`/`--dry-run` was combined with `--check-canonical`, `--extract-canonical`, or `--cleanup-canonical-files`; `--dry-run` was passed without `--fix`/`--fixall`, or together with `--update-baseline`; `--fix`/`--fixall` was combined with `--diff-base`; a canonical-maintenance flag was run outside a NormWind checkout; the project's installed `tailwindcss` is not v4; `--diff-base` could not be read (not a git checkout, unknown ref) or was combined with a canonical-maintenance flag; **or** `--fix`/`--fixall` finished with one or more files skipped/failed (see the fix summary printed to stderr). |
 
 </details>
 
@@ -301,14 +303,14 @@ NormWind walks the tree itself; it does not use ripgrep. How a target argument i
 - **A path that exists is taken literally.** `[id].vue` and `app/[slug]/page.tsx` work as written. Square brackets are not glob syntax.
 - **Only `*`, `?`, and `{...}` are glob syntax.** Brace alternatives may contain wildcards, as in `src/{components,pages}/**/*.vue`.
 
-A pattern that matches nothing never widens to the whole tree. It exits `2` and names any file it refused, either because it is ignored or because it is not a supported type (see [Exit codes](#exit-codes)). Pass `--allow-empty` to exit `0` instead.
+A pattern that matches nothing never widens to the whole tree. It exits `2` and names any file it refused, either because it is ignored or because it is not a supported type (see [Exit codes](#exit-codes)). Pass `--allow-empty` to exit `0` instead. When some targets match and others do not, the run goes on and a warning (`unmatchedTargets` in the JSON report) names the ones that matched nothing.
 
 ### 🙈 Ignoring paths
 
 Two ways to skip paths beyond the built-in generated-folder list:
 
 - **`--ignore <glob>`**: repeatable, always honored, on the CLI and via the GitHub Action's `ignore` input.
-- **`.normwindignore`**: a project-local file, one glob per line, `#` for comments, read automatically from the scanned directory. An entry with no slash, such as `generated`, matches that name at any depth, and a bare directory name means everything under it. The entries follow the same idea as `.gitignore` lines, but `.gitignore` itself is **not** read, so add any entries it holds to `.normwindignore` or pass them with `--ignore`.
+- **`.normwindignore`**: a project-local file, one glob per line, `#` for comments, read automatically from the scanned directory. An entry with no slash, such as `generated`, matches that name at any depth, and a bare directory name means everything under it. A leading `/` anchors an entry at the scan root (`/generated`), and a trailing `/` matches folders only (`src/*/`). Un-ignoring with `!` is not supported; NormWind says so and skips the line. The entries follow the same idea as `.gitignore` lines, but `.gitignore` itself is **not** read, so add any entries it holds to `.normwindignore` or pass them with `--ignore`.
 
 `.normwindignore` is deliberately **not** read in GitHub Action mode. The file is checkout-controlled, so a pull request could otherwise edit it to silence the audit on the very files that PR changes. `--ignore` flags come from the workflow author, not the checkout, so they're always honored in both modes.
 
@@ -516,11 +518,10 @@ In the GitHub Action, pass the committed file through the `baseline` input. The 
 <details>
 <summary>The files in the package</summary>
 
-The npm package publishes only what `package.json` lists in `files`: the CLI, its runtime modules and vendored parser code, the canonical snapshot, and the docs that ship with it:
+The npm package publishes only what `package.json` lists in `files`: the CLI, its runtime modules, the canonical snapshot, and the docs that ship with it:
 
 - `bin/normwind.mjs`
 - `lib/*.mjs`
-- `lib/vendor/*.mjs`
 - `docs/reference/canonical-replacements.json`
 - `docs/reference/canonical-replacements.md`
 - `README.md`
@@ -621,7 +622,7 @@ Note that the bundle can change even when the source edit appears to have no eff
 
 NormWind deliberately uses `eslint-plugin-tailwindcss`'s **static group data** instead of invoking the plugin's `enforces-shorthand` rule directly. Under Tailwind v4, the plugin's config path can return only `separator` and `prefix`, which prevents the rule from resolving many utility families. NormWind keeps the useful upstream group data while using its own Tailwind v4-compatible matcher and Tailwind's own v4 canonicalization engine, so you get the plugin's knowledge without its v4 blind spots.
 
-As of `eslint-plugin-tailwindcss` 4.x, that group table lives in NormWind's own tree (`lib/vendor/tailwind-classname-groups.mjs`, MIT-licensed, full notice in `THIRD-PARTY-NOTICES.md`) rather than being imported from the package at run time: v4 rewrote shorthand classification to query a live Tailwind engine through an internal worker and no longer ships or exports the static table, so this is a one-time snapshot of the last version (3.18.3) that had it. `eslint-plugin-tailwindcss` itself stays a declared dependency, bumped alongside the rest.
+The eleven families NormWind uses live in its own tree (`lib/shorthand-families.mjs`; notice in `THIRD-PARTY-NOTICES.md`), taken from the last plugin version (3.18.3) that shipped a static table. `eslint-plugin-tailwindcss` is not a dependency.
 
 </details>
 
@@ -635,7 +636,7 @@ As of `eslint-plugin-tailwindcss` 4.x, that group table lives in NormWind's own 
 NormWind sits next to two tools people already reach for when tidying Tailwind class strings, rather than replacing either:
 
 - **[`prettier-plugin-tailwindcss`](https://github.com/tailwindlabs/prettier-plugin-tailwindcss)** (Tailwind Labs' own Prettier plugin) sorts class names into Tailwind's recommended order. By its own documentation it does not merge shorthand combinations or rewrite arbitrary values. NormWind does the opposite job, and the two compose fine in the same project: let Prettier sort, let NormWind shorten.
-- **[`eslint-plugin-tailwindcss`](https://github.com/francoismassart/eslint-plugin-tailwindcss)**'s `enforces-shorthand` rule is an ESLint rule with its own autofix, and NormWind reuses its utility-group data (vendored, see "A note on Tailwind v4 & eslint-plugin-tailwindcss" above) rather than reimplementing it. But the rule runs inside an ESLint config, and under Tailwind v4 its config path can return only `separator` and `prefix`, which keeps it from resolving many utility families. NormWind runs standalone, as a CLI or GitHub Action, with no ESLint setup required, and also canonicalizes arbitrary values via Tailwind's own engine, which shorthand-focused linting doesn't cover.
+- **[`eslint-plugin-tailwindcss`](https://github.com/francoismassart/eslint-plugin-tailwindcss)**'s `enforces-shorthand` rule is an ESLint rule with its own autofix, and NormWind's family table is derived from its utility-group data (see "A note on Tailwind v4 & eslint-plugin-tailwindcss" above) rather than reimplementing it. But the rule runs inside an ESLint config, and under Tailwind v4 its config path can return only `separator` and `prefix`, which keeps it from resolving many utility families. NormWind runs standalone, as a CLI or GitHub Action, with no ESLint setup required, and also canonicalizes arbitrary values via Tailwind's own engine, which shorthand-focused linting doesn't cover.
 
 </details>
 
@@ -674,6 +675,33 @@ NormWind skips it. Before merging classes like `ml-2 mr-2` into `mx-2`, it compi
 
 <details>
 <summary>Every release</summary>
+
+<details>
+<summary><strong>v4.2.0</strong>: 2026-12-25 · Wrong rewrites fixed, real theme files load, faster runs</summary>
+
+<br/>
+
+**TL;DR**
+
+- **Several wrong rewrites are gone**: classes from different template branches or `cn()` arguments no longer merge with each other, logical classes (`ms-*`, `start-*`, `rounded-s-*`) block merges they would override, and `break-words` is left alone before Tailwind 4.1.
+- **Your theme counts, even if you forget the flag**: a rewrite that rests on a default value your CSS redefines is left out, and the run names the file to pass to `--theme-css`.
+- **`--theme-css` takes real entry files**: `@plugin`, `@config`, `@reference`, `@apply` of package classes and `prefix(tw)` no longer stop it.
+- **Faster**: a full audit of four open-source projects takes about 25 to 45% less time, and `--fixall` 20 to 70% less.
+
+**Everything in 4.2.0**
+
+- **Dynamic class lists**: Svelte expressions, Go/Jinja template blocks and `cn()`/`clsx()` arguments are judged piece by piece. Classes on both sides of an expression still merge when nothing in it can interfere (`h-full w-full {open ? …}` becomes `size-full {open ? …}`).
+- **More is found**: `*:` and `**:` variants, object keys in `clsx({ "px-4 py-4": x })`, Astro `class:list` and frontmatter. A stray `<` in text no longer ends the scan of a file.
+- **Audit and fix share one planner**, so a finding the fixer would refuse is no longer reported. The exception is an object key whose shorter form already exists in the same object.
+- **Class prefix**: `@import "tailwindcss" prefix(tw)` is read from `--theme-css`; classes without the prefix are left alone.
+- **Runs say more**: every rewritten file is named on stderr, and a target that matched nothing gives a warning. A SARIF report of an incomplete run is marked `executionSuccessful: false`.
+- **Ignore patterns** accept a leading `/` and a trailing `/` on globs; `!` gives a message instead of being silently ignored.
+- **`--diff-base` sees linked folders**: a folder that was also reachable through a link could be reported by the link's path, so new findings in it passed the gate.
+- **`--dry-run --update-baseline` is refused** (exit `2`).
+- **Action**: refuses a project on Tailwind v3, shows the scanner's warnings, and says so when the project's Tailwind is older than the one it judges with.
+- **No vendored plugin file**: the shorthand table is now NormWind's own small module.
+
+</details>
 
 <details>
 <summary><strong>v4.1.2</strong>: 2026-12-16 · Holistic audit fixes (NW-01 through NW-07)</summary>
