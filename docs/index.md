@@ -2,7 +2,7 @@
 
 > Normalize Tailwinds. A zero-config CLI and GitHub Action that finds bloated Tailwind utility classes and rewrites them into their short, canonical form using Tailwind's own engine.
 
-Last updated: 2026-12-19. Current version: 4.1.2. Publisher: LunarWerx Studios (LunarWerx LLC).
+Last updated: 2026-12-19. Current version: 4.2.0. Publisher: LunarWerx Studios (LunarWerx LLC).
 Canonical URL: https://normwind.lunarwerx.com/
 Pricing (machine-readable): https://normwind.lunarwerx.com/pricing.md
 npm package: https://www.npmjs.com/package/@lunawerx/normwind
